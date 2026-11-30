@@ -62,7 +62,7 @@ export default async function HomePage() {
                 APEX EXCHANGE
               </span>
               <span className="block text-[11px] text-slate-400">
-                Live Trading Floor
+                Finance Management Fest • Live Trading Round
               </span>
             </div>
           </div>
@@ -101,12 +101,12 @@ export default async function HomePage() {
         </div>
 
         <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-slate-100 leading-tight max-w-3xl">
-          Institutional Virtual Trading Terminal for Live Fest Competition
+          The Live Equity &amp; Trading Floor
         </h1>
         <p className="mt-4 text-slate-400 text-base sm:text-lg max-w-2xl leading-relaxed">
-          Execute real-time equity and short-sell orders, react to live market
-          flashes, and manage your team&apos;s private portfolio with atomic
-          order execution.
+          Deploy ₹10,00,000 in virtual capital across live equities. React to
+          breaking market flashes, execute long and short positions in real
+          time, and build the highest net worth before the closing bell.
         </p>
 
         {!dbReady && (
@@ -152,51 +152,56 @@ export default async function HomePage() {
           )}
         </div>
 
+        <p className="mt-4 text-xs font-mono text-slate-500 tracking-wide">
+          Long &amp; Short Enabled &nbsp;•&nbsp; Zero Slippage &nbsp;•&nbsp; Highest Closing Net Worth Wins
+        </p>
+
         <div className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="p-5 rounded-xl bg-[#0d111a] border border-[#1e2738]">
             <div className="text-xs font-mono uppercase tracking-wider text-slate-400">
-              Starting Capital
+              SEED CAPITAL
             </div>
             <div className="mt-2 text-2xl font-mono font-bold text-slate-100 tabular-nums">
               {formatINR(defaultCap, 0)}
             </div>
             <p className="mt-2 text-xs text-slate-400">
-              Allocated automatically upon approved team signup.
+              Credited automatically to your team terminal upon registration
+              approval.
             </p>
           </div>
 
           <div className="p-5 rounded-xl bg-[#0d111a] border border-[#1e2738]">
             <div className="text-xs font-mono uppercase tracking-wider text-slate-400">
-              Strict Blind Floor
+              BLIND TRADING FLOOR
             </div>
             <div className="mt-2 text-lg font-semibold text-slate-100 flex items-center gap-2">
               <Lock className="w-4 h-4 text-cyan-400" />
-              Zero Public Leaderboard
+              Zero Public Standings
             </div>
             <p className="mt-2 text-xs text-slate-400">
-              Competitor net worth and positions remain strictly private until
-              judges&apos; evaluation.
+              Competitor net worth and open positions remain strictly
+              confidential until the closing bell.
             </p>
           </div>
 
           <div className="p-5 rounded-xl bg-[#0d111a] border border-[#1e2738]">
             <div className="text-xs font-mono uppercase tracking-wider text-slate-400">
-              Execution Engine
+              LIVE MARKET ENGINE
             </div>
             <div className="mt-2 text-lg font-semibold text-slate-100 flex items-center gap-2">
               <Activity className="w-4 h-4 text-emerald-400" />
-              Atomic Row-Locked Trades
+              Instant Order Execution
             </div>
             <p className="mt-2 text-xs text-slate-400">
-              Real-time price ticks, news shocks, and PostgreSQL transactional
-              order integrity.
+              Real-time price ticks, breaking news shocks, and split-second
+              trade fills.
             </p>
           </div>
         </div>
       </section>
 
       <footer className="relative z-10 border-t border-[#1e2738] py-4 px-6 text-center text-xs text-slate-500 font-mono">
-        APEX EXCHANGE • SERVERLESS TRADING INFRASTRUCTURE
+        APEX EXCHANGE • OFFICIAL LIVE TRADING ARENA • ALL TRADES FINAL
       </footer>
     </main>
   );

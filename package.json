@@ -12,6 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@neon/config": "^1.14.8",
+    "@neon/env": "^2.1.11",
     "bcryptjs": "^2.4.3",
     "jose": "^5.9.6",
     "lightweight-charts": "^4.2.1",

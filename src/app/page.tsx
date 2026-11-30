@@ -62,7 +62,7 @@ export default async function HomePage() {
                 APEX EXCHANGE
               </span>
               <span className="block text-[11px] text-slate-400">
-                Finance Management Fest Trading Floor
+                Live Trading Floor
               </span>
             </div>
           </div>

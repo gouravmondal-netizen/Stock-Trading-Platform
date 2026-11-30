@@ -1,0 +1,1759 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Activity,
+  Ban,
+  Check,
+  Clock,
+  Download,
+  Edit3,
+  Key,
+  LogOut,
+  Newspaper,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Snowflake,
+  Trash2,
+  Trophy,
+  UserPlus,
+  Users,
+  Zap,
+} from "lucide-react";
+import { formatINR, formatPct, formatTime } from "@/lib/format";
+import type {
+  AdminTeamRow,
+  MarketState,
+  NewsFlash,
+  NewsSentiment,
+  PriceShockRecord,
+  RegistrationState,
+  ShockTargetType,
+  Stock,
+  SystemSettings,
+} from "@/lib/types";
+
+interface AdminDashboardProps {
+  initialSettings: SystemSettings;
+  initialStocks: Stock[];
+  initialTeams: AdminTeamRow[];
+  initialNews: NewsFlash[];
+  initialShocks: PriceShockRecord[];
+}
+
+type AdminTab = "registration" | "market" | "news" | "judges";
+
+export default function AdminDashboard({
+  initialSettings,
+  initialStocks,
+  initialTeams,
+  initialNews,
+  initialShocks,
+}: AdminDashboardProps) {
+  const router = useRouter();
+  const [tab, setTab] = useState<AdminTab>("registration");
+  const [settings, setSettings] = useState<SystemSettings>(initialSettings);
+  const [stocks, setStocks] = useState<Stock[]>(initialStocks);
+  const [teams, setTeams] = useState<AdminTeamRow[]>(initialTeams);
+  const [news, setNews] = useState<NewsFlash[]>(initialNews);
+  const [shocks, setShocks] = useState<PriceShockRecord[]>(initialShocks);
+
+  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Tab 1 controls
+  const [regBannerDraft, setRegBannerDraft] = useState(
+    initialSettings.registration_banner
+  );
+  const [capitalDraft, setCapitalDraft] = useState(
+    String(initialSettings.default_starting_capital)
+  );
+  const [teamSearch, setTeamSearch] = useState("");
+  const [showAddTeamModal, setShowAddTeamModal] = useState(false);
+  const [newTeam, setNewTeam] = useState({
+    team_name: "",
+    participant_names: "",
+    college: "",
+    username: "",
+    password: "",
+    cash_balance: String(initialSettings.default_starting_capital),
+  });
+
+  // Per-user modals
+  const [cashModalTeam, setCashModalTeam] = useState<AdminTeamRow | null>(null);
+  const [cashEditValue, setCashEditValue] = useState("");
+  const [pwModalTeam, setPwModalTeam] = useState<AdminTeamRow | null>(null);
+  const [pwEditValue, setPwEditValue] = useState("");
+
+  // Tab 2 Stock controls
+  const [newStock, setNewStock] = useState({
+    ticker: "",
+    name: "",
+    sector: "",
+    initial_price: "",
+    volatility_pct: "1.5",
+  });
+  const [editingStock, setEditingStock] = useState<Stock | null>(null);
+  const [stockEditDraft, setStockEditDraft] = useState({
+    name: "",
+    sector: "",
+    current_price: "",
+    volatility_pct: "",
+  });
+
+  // Tab 3 News & Shock Engine
+  const [newsDraft, setNewsDraft] = useState({
+    title: "",
+    body: "",
+    sentiment: "BULLISH" as NewsSentiment,
+    target_type: "NONE" as ShockTargetType,
+    target_value: initialStocks[0]?.ticker ?? "",
+    shock_pct: "12",
+    duration_seconds: "15",
+  });
+
+  const notify = (msg: string) => {
+    setBannerMsg(msg);
+    setErrorMsg(null);
+    setTimeout(() => setBannerMsg(null), 4000);
+  };
+
+  const fail = (msg: string) => {
+    setErrorMsg(msg);
+    setBannerMsg(null);
+  };
+
+  const refreshOverview = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/overview", { cache: "no-store" });
+      if (res.status === 401) {
+        router.push("/admin/login");
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+      setSettings(data.settings);
+      setStocks(data.stocks);
+      setTeams(data.teams);
+      setNews(data.news);
+      setShocks(data.shocks);
+    } catch {
+      // Ignore transient poll error
+    }
+  }, [router]);
+
+  useEffect(() => {
+    const timer = setInterval(refreshOverview, 3000);
+    return () => clearInterval(timer);
+  }, [refreshOverview]);
+
+  async function patchSettings(payload: Record<string, unknown>, message: string) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        fail(data.error || "Failed to update settings.");
+        return;
+      }
+      setSettings(data.settings);
+      notify(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTeamAction(
+    teamId: string,
+    payload: Record<string, unknown>,
+    message: string
+  ) {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/teams/${teamId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        fail(data.error || "Team update failed.");
+        return;
+      }
+      await refreshOverview();
+      notify(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleManualAddTeam(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/teams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...newTeam,
+          cash_balance: Number(newTeam.cash_balance),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        fail(data.error || "Failed to add team.");
+        return;
+      }
+      setShowAddTeamModal(false);
+      setNewTeam({
+        team_name: "",
+        participant_names: "",
+        college: "",
+        username: "",
+        password: "",
+        cash_balance: String(settings.default_starting_capital),
+      });
+      await refreshOverview();
+      notify("Team added and immediately approved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateStock(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/stocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticker: newStock.ticker,
+          name: newStock.name,
+          sector: newStock.sector,
+          initial_price: Number(newStock.initial_price),
+          volatility_pct: Number(newStock.volatility_pct),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        fail(data.error || "Failed to create stock.");
+        return;
+      }
+      setNewStock({
+        ticker: "",
+        name: "",
+        sector: "",
+        initial_price: "",
+        volatility_pct: "1.5",
+      });
+      await refreshOverview();
+      notify("New stock listed on the exchange.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleToggleFreeze(stock: Stock) {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/stocks/${stock.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_frozen: !stock.is_frozen }),
+      });
+      if (!res.ok) {
+        fail("Failed to toggle circuit breaker.");
+        return;
+      }
+      await refreshOverview();
+      notify(
+        `${stock.ticker} ${!stock.is_frozen ? "FROZEN (Circuit Breaker ON)" : "UNFROZEN (Trading Resumed)"}.`
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveStockEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingStock) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/stocks/${editingStock.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: stockEditDraft.name,
+          sector: stockEditDraft.sector,
+          current_price: Number(stockEditDraft.current_price),
+          volatility_pct: Number(stockEditDraft.volatility_pct),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        fail(data.error || "Failed to update stock.");
+        return;
+      }
+      setEditingStock(null);
+      await refreshOverview();
+      notify(`Updated ${editingStock.ticker}.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteStock(stock: Stock) {
+    if (!confirm(`Delete ${stock.ticker} (${stock.name})? This removes its open holdings/orders.`)) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/stocks/${stock.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        fail("Failed to delete stock.");
+        return;
+      }
+      await refreshOverview();
+      notify(`Deleted ${stock.ticker}.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePublishNews(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...newsDraft,
+          shock_pct: Number(newsDraft.shock_pct),
+          duration_seconds: Number(newsDraft.duration_seconds),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        fail(data.error || "Failed to publish news flash.");
+        return;
+      }
+      setNewsDraft((prev) => ({ ...prev, title: "", body: "" }));
+      await refreshOverview();
+      notify(
+        data.shocksQueued > 0
+          ? `News flash broadcast! Smooth price shock queued on ${data.shocksQueued} stock(s).`
+          : "News flash broadcast to all participant terminals."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleMarketUtility(action: "MANUAL_TICK" | "RESET_PRICES") {
+    if (
+      action === "RESET_PRICES" &&
+      !confirm("Reset all stock prices back to their initial prices?")
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/market-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) {
+        fail("Market action failed.");
+        return;
+      }
+      await refreshOverview();
+      notify(
+        action === "MANUAL_TICK"
+          ? "Manual market tick executed."
+          : "All stock prices reset to initial values."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAdminLogout() {
+    await fetch("/api/admin/logout", { method: "POST" });
+    router.push("/admin/login");
+    router.refresh();
+  }
+
+  const sectors = useMemo(
+    () => Array.from(new Set(stocks.map((s) => s.sector))).sort(),
+    [stocks]
+  );
+
+  const filteredTeams = useMemo(() => {
+    const q = teamSearch.trim().toLowerCase();
+    if (!q) return teams;
+    return teams.filter(
+      (t) =>
+        t.team_name.toLowerCase().includes(q) ||
+        t.participant_names.toLowerCase().includes(q) ||
+        t.college.toLowerCase().includes(q) ||
+        t.username.toLowerCase().includes(q)
+    );
+  }, [teams, teamSearch]);
+
+  const pendingCount = teams.filter((t) => t.status === "PENDING").length;
+
+  return (
+    <div className="min-h-screen bg-[#07090e] text-slate-200 flex flex-col">
+      {/* Top Admin Bar */}
+      <header className="border-b border-[#1e2738] bg-[#0d111a] px-6 py-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="font-mono font-bold text-sm text-slate-100 tracking-wider">
+                MASTER ADMIN CONTROL PANEL
+              </h1>
+              <div className="text-[11px] font-mono text-slate-400 flex items-center gap-2">
+                <span>
+                  REG:{" "}
+                  <strong className="text-cyan-400">
+                    {settings.registration_state}
+                  </strong>
+                </span>
+                <span>•</span>
+                <span>
+                  MARKET:{" "}
+                  <strong
+                    className={
+                      settings.market_state === "ACTIVE"
+                        ? "text-emerald-400"
+                        : settings.market_state === "PAUSED"
+                        ? "text-amber-400"
+                        : "text-rose-400"
+                    }
+                  >
+                    {settings.market_state}
+                  </strong>
+                </span>
+                <span>•</span>
+                <span>TEAMS: {teams.length}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={refreshOverview}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#131926] border border-[#1e2738] hover:border-slate-500 text-xs font-mono text-slate-300"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Sync
+            </button>
+            <button
+              onClick={handleAdminLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 text-xs font-mono text-rose-300"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Lock Admin
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Navigation Tabs */}
+      <div className="border-b border-[#1e2738] bg-[#0a0e17] px-6">
+        <div className="max-w-7xl mx-auto flex overflow-x-auto gap-2">
+          {[
+            {
+              id: "registration" as const,
+              label: `Registration & Users (${teams.length})`,
+              badge: pendingCount > 0 ? `${pendingCount} pending` : null,
+              icon: Users,
+            },
+            {
+              id: "market" as const,
+              label: "Market & Round Lifecycle",
+              badge: settings.market_state,
+              icon: Activity,
+            },
+            {
+              id: "news" as const,
+              label: "News & Price Shock Engine",
+              badge: null,
+              icon: Zap,
+            },
+            {
+              id: "judges" as const,
+              label: "Private Judges' Evaluation & Export",
+              badge: "CONFIDENTIAL",
+              icon: Trophy,
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                className={`px-4 py-3.5 text-xs font-mono font-semibold border-b-2 whitespace-nowrap flex items-center gap-2 transition-colors ${
+                  active
+                    ? "border-amber-400 text-amber-300"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{item.label}</span>
+                {item.badge && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#131926] border border-[#1e2738] text-[10px] text-cyan-300">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Feedback Banner */}
+      {(bannerMsg || errorMsg) && (
+        <div className="max-w-7xl w-full mx-auto px-6 pt-4">
+          <div
+            className={`rounded-lg px-4 py-2.5 text-xs font-mono border ${
+              errorMsg
+                ? "bg-rose-500/10 border-rose-500/40 text-rose-300"
+                : "bg-emerald-500/10 border-emerald-500/40 text-emerald-300"
+            }`}
+          >
+            {errorMsg || bannerMsg}
+          </div>
+        </div>
+      )}
+
+      {/* Tab Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
+        {/* TAB 1: REGISTRATION & USER MANAGEMENT */}
+        {tab === "registration" && (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* Registration Window Mode */}
+              <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] p-5">
+                <h2 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-3">
+                  Registration Window Mode
+                </h2>
+                <div className="grid grid-cols-3 gap-2">
+                  {(["OPEN", "APPROVAL_REQUIRED", "CLOSED"] as RegistrationState[]).map(
+                    (mode) => (
+                      <button
+                        key={mode}
+                        disabled={busy}
+                        onClick={() =>
+                          patchSettings(
+                            { registration_state: mode },
+                            `Registration mode set to ${mode}.`
+                          )
+                        }
+                        className={`py-2.5 px-2 rounded-lg text-[11px] font-mono font-bold border transition-colors ${
+                          settings.registration_state === mode
+                            ? mode === "OPEN"
+                              ? "bg-emerald-500 text-slate-950 border-emerald-400"
+                              : mode === "APPROVAL_REQUIRED"
+                              ? "bg-amber-500 text-slate-950 border-amber-400"
+                              : "bg-rose-500 text-white border-rose-400"
+                            : "bg-[#07090e] text-slate-400 border-[#1e2738] hover:text-slate-200"
+                        }`}
+                      >
+                        {mode === "APPROVAL_REQUIRED" ? "APPROVAL" : mode}
+                      </button>
+                    )
+                  )}
+                </div>
+
+                <div className="mt-4">
+                  <label className="block text-[11px] font-mono text-slate-400 mb-1">
+                    Closed Window Banner Text
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={regBannerDraft}
+                      onChange={(e) => setRegBannerDraft(e.target.value)}
+                      className="flex-1 rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-1.5 text-xs text-slate-200"
+                    />
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        patchSettings(
+                          { registration_banner: regBannerDraft },
+                          "Updated registration banner."
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-[#131926] border border-[#1e2738] hover:border-cyan-500 text-xs font-mono text-cyan-300"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Auto-Close Timer */}
+              <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] p-5">
+                <h2 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-amber-400" />
+                  Auto-Close Countdown Timer
+                </h2>
+                <div className="text-xs font-mono text-slate-300 mb-3">
+                  {settings.registration_closes_at ? (
+                    <span>
+                      Closes at:{" "}
+                      <strong className="text-amber-300">
+                        {new Date(settings.registration_closes_at).toLocaleString()}
+                      </strong>
+                    </span>
+                  ) : (
+                    <span className="text-slate-500">No countdown timer active</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[5, 15, 30, 60].map((mins) => (
+                    <button
+                      key={mins}
+                      disabled={busy}
+                      onClick={() =>
+                        patchSettings(
+                          { close_in_minutes: mins },
+                          `Registration will auto-close in ${mins} minutes.`
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-[#131926] border border-[#1e2738] hover:border-amber-400 text-xs font-mono text-slate-200"
+                    >
+                      +{mins}m
+                    </button>
+                  ))}
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      patchSettings(
+                        { registration_closes_at: null },
+                        "Cleared auto-close timer."
+                      )
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs font-mono text-rose-300"
+                  >
+                    Clear Timer
+                  </button>
+                </div>
+              </div>
+
+              {/* Default Starting Capital */}
+              <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] p-5">
+                <h2 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-3">
+                  Default Starting Capital (₹)
+                </h2>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    step={10000}
+                    value={capitalDraft}
+                    onChange={(e) => setCapitalDraft(e.target.value)}
+                    className="flex-1 rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-sm font-mono text-slate-100"
+                  />
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      patchSettings(
+                        { default_starting_capital: Number(capitalDraft) },
+                        `Default starting capital updated to ${formatINR(Number(capitalDraft))}.`
+                      )
+                    }
+                    className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-bold text-xs"
+                  >
+                    Update
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-3">
+                  Applies to new team signups and defaults in Manual Add Team.
+                </p>
+              </div>
+            </div>
+
+            {/* Teams Management Table */}
+            <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] overflow-hidden">
+              <div className="p-4 border-b border-[#1e2738] flex flex-wrap items-center justify-between gap-3">
+                <div className="relative flex-1 min-w-[220px] max-w-md">
+                  <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={teamSearch}
+                    onChange={(e) => setTeamSearch(e.target.value)}
+                    placeholder="Search team name, participant, college, email..."
+                    className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] pl-9 pr-3 py-2 text-xs text-slate-200 placeholder-slate-500"
+                  />
+                </div>
+                <button
+                  onClick={() => {
+                    setNewTeam((p) => ({
+                      ...p,
+                      cash_balance: String(settings.default_starting_capital),
+                    }));
+                    setShowAddTeamModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono font-bold text-xs"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Manual Add Team
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#07090e] text-slate-400 font-mono uppercase text-[10px]">
+                    <tr>
+                      <th className="px-4 py-3">Team / College</th>
+                      <th className="px-3 py-3">Email / Username</th>
+                      <th className="px-3 py-3">Status</th>
+                      <th className="px-3 py-3 text-right">Cash Balance</th>
+                      <th className="px-3 py-3 text-right">Portfolio</th>
+                      <th className="px-3 py-3 text-right">Net Worth</th>
+                      <th className="px-4 py-3 text-right">Admin Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1e2738]/70">
+                    {filteredTeams.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={7}
+                          className="px-4 py-8 text-center text-slate-500"
+                        >
+                          No teams registered yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredTeams.map((t) => (
+                        <tr key={t.id} className="hover:bg-[#131926]/40">
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-slate-100">
+                              {t.team_name}
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              {t.participant_names} • {t.college}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 font-mono text-slate-300">
+                            {t.username}
+                          </td>
+                          <td className="px-3 py-3">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
+                                t.status === "APPROVED"
+                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                  : t.status === "PENDING"
+                                  ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                                  : "bg-rose-500/15 text-rose-400 border-rose-500/30"
+                              }`}
+                            >
+                              {t.status}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-200">
+                            {formatINR(t.cash_balance)}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-300">
+                            {formatINR(t.portfolio_value)}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums font-bold text-cyan-300">
+                            {formatINR(t.total_net_worth)}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {t.status !== "APPROVED" && (
+                                <button
+                                  onClick={() =>
+                                    handleTeamAction(
+                                      t.id,
+                                      { action: "APPROVE" },
+                                      `Approved ${t.team_name}.`
+                                    )
+                                  }
+                                  title="Approve Team"
+                                  className="p-1.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-400"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {t.status !== "SUSPENDED" && (
+                                <button
+                                  onClick={() =>
+                                    handleTeamAction(
+                                      t.id,
+                                      { action: "SUSPEND" },
+                                      `Suspended ${t.team_name}.`
+                                    )
+                                  }
+                                  title="Suspend / Ban Team"
+                                  className="p-1.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-400"
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                onClick={() => {
+                                  setCashModalTeam(t);
+                                  setCashEditValue(String(t.cash_balance));
+                                }}
+                                title="Edit Cash Balance"
+                                className="p-1.5 rounded bg-[#131926] hover:bg-slate-700 text-cyan-300 border border-[#1e2738]"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setPwModalTeam(t);
+                                  setPwEditValue("");
+                                }}
+                                title="Reset Password"
+                                className="p-1.5 rounded bg-[#131926] hover:bg-slate-700 text-amber-300 border border-[#1e2738]"
+                              >
+                                <Key className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* TAB 2: MARKET & ROUND LIFECYCLE CONTROL */}
+        {tab === "market" && (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] p-5">
+                <h2 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-3">
+                  Global Market Lifecycle State
+                </h2>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(["WAITING", "ACTIVE", "PAUSED", "ENDED"] as MarketState[]).map(
+                    (state) => (
+                      <button
+                        key={state}
+                        disabled={busy}
+                        onClick={() =>
+                          patchSettings(
+                            { market_state: state },
+                            `Market state switched to ${state}.`
+                          )
+                        }
+                        className={`py-3 rounded-lg text-xs font-mono font-bold border transition-colors ${
+                          settings.market_state === state
+                            ? state === "ACTIVE"
+                              ? "bg-emerald-500 text-slate-950 border-emerald-400"
+                              : state === "PAUSED"
+                              ? "bg-amber-500 text-slate-950 border-amber-400"
+                              : state === "ENDED"
+                              ? "bg-rose-500 text-white border-rose-400"
+                              : "bg-cyan-500 text-slate-950 border-cyan-400"
+                            : "bg-[#07090e] text-slate-400 border-[#1e2738] hover:text-slate-200"
+                        }`}
+                      >
+                        {state}
+                      </button>
+                    )
+                  )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <label className="inline-flex items-center gap-2 rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.random_walk_enabled}
+                      onChange={(e) =>
+                        patchSettings(
+                          { random_walk_enabled: e.target.checked },
+                          `Random-walk ticks ${e.target.checked ? "ENABLED" : "DISABLED"}.`
+                        )
+                      }
+                      className="accent-emerald-500"
+                    />
+                    <span>Random-Walk Ticks</span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.short_selling_enabled}
+                      onChange={(e) =>
+                        patchSettings(
+                          { short_selling_enabled: e.target.checked },
+                          `Short-selling ${e.target.checked ? "ENABLED" : "DISABLED"}.`
+                        )
+                      }
+                      className="accent-amber-500"
+                    />
+                    <span>Allow Short-Selling</span>
+                  </label>
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    disabled={busy}
+                    onClick={() => handleMarketUtility("MANUAL_TICK")}
+                    className="px-3 py-1.5 rounded-lg bg-[#131926] border border-[#1e2738] hover:border-cyan-400 text-xs font-mono text-cyan-300"
+                  >
+                    Force 1 Tick Now
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => handleMarketUtility("RESET_PRICES")}
+                    className="px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 text-xs font-mono text-rose-300"
+                  >
+                    Reset Prices to Initial
+                  </button>
+                </div>
+              </div>
+
+              {/* Create Stock Form */}
+              <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] p-5">
+                <h2 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-1.5">
+                  <Plus className="w-3.5 h-3.5 text-emerald-400" />
+                  List New Stock
+                </h2>
+                <form onSubmit={handleCreateStock} className="grid grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ticker (e.g. QUANTX)"
+                    value={newStock.ticker}
+                    onChange={(e) =>
+                      setNewStock((p) => ({
+                        ...p,
+                        ticker: e.target.value.toUpperCase(),
+                      }))
+                    }
+                    className="rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Company Name"
+                    value={newStock.name}
+                    onChange={(e) =>
+                      setNewStock((p) => ({ ...p, name: e.target.value }))
+                    }
+                    className="rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Sector (e.g. Technology)"
+                    value={newStock.sector}
+                    onChange={(e) =>
+                      setNewStock((p) => ({ ...p, sector: e.target.value }))
+                    }
+                    className="rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      step="0.01"
+                      placeholder="Price (₹)"
+                      value={newStock.initial_price}
+                      onChange={(e) =>
+                        setNewStock((p) => ({
+                          ...p,
+                          initial_price: e.target.value,
+                        }))
+                      }
+                      className="rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                    />
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      max={25}
+                      step="0.1"
+                      placeholder="Vol %"
+                      value={newStock.volatility_pct}
+                      onChange={(e) =>
+                        setNewStock((p) => ({
+                          ...p,
+                          volatility_pct: e.target.value,
+                        }))
+                      }
+                      className="rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="col-span-2 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-bold text-xs"
+                  >
+                    Create Stock Listing
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {/* Stock Manager Table */}
+            <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#1e2738] text-xs font-mono font-bold uppercase text-slate-300">
+                Stock Manager &amp; Circuit Breakers ({stocks.length})
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#07090e] text-slate-400 font-mono uppercase text-[10px]">
+                    <tr>
+                      <th className="px-4 py-3">Ticker</th>
+                      <th className="px-3 py-3">Company / Sector</th>
+                      <th className="px-3 py-3 text-right">Initial</th>
+                      <th className="px-3 py-3 text-right">Live Price</th>
+                      <th className="px-3 py-3 text-right">Vol %</th>
+                      <th className="px-3 py-3">Circuit Breaker</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1e2738]/70 font-mono tabular-nums">
+                    {stocks.map((s) => (
+                      <tr key={s.id} className="hover:bg-[#131926]/40">
+                        <td className="px-4 py-3 font-bold text-slate-100">
+                          {s.ticker}
+                        </td>
+                        <td className="px-3 py-3 font-sans">
+                          <div className="text-slate-200">{s.name}</div>
+                          <div className="text-[11px] text-slate-400">
+                            {s.sector}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-right text-slate-400">
+                          {formatINR(s.initial_price)}
+                        </td>
+                        <td className="px-3 py-3 text-right font-bold text-slate-100">
+                          {formatINR(s.current_price)}
+                        </td>
+                        <td className="px-3 py-3 text-right text-slate-300">
+                          {s.volatility_pct}%
+                        </td>
+                        <td className="px-3 py-3">
+                          <button
+                            onClick={() => handleToggleFreeze(s)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-bold border ${
+                              s.is_frozen
+                                ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/40"
+                                : "bg-[#07090e] text-slate-400 border-[#1e2738] hover:text-slate-200"
+                            }`}
+                          >
+                            <Snowflake className="w-3 h-3" />
+                            {s.is_frozen ? "FROZEN (UNFREEZE)" : "FREEZE"}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex gap-1.5">
+                            <button
+                              onClick={() => {
+                                setEditingStock(s);
+                                setStockEditDraft({
+                                  name: s.name,
+                                  sector: s.sector,
+                                  current_price: String(s.current_price),
+                                  volatility_pct: String(s.volatility_pct),
+                                });
+                              }}
+                              className="p-1.5 rounded bg-[#131926] border border-[#1e2738] text-cyan-300 hover:bg-slate-700"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteStock(s)}
+                              className="p-1.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 hover:bg-rose-500/20"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* TAB 3: NEWS & PRICE SHOCK ENGINE */}
+        {tab === "news" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-6 rounded-xl bg-[#0d111a] border border-[#1e2738] p-5">
+              <h2 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
+                <Zap className="w-4 h-4 text-amber-400" />
+                Broadcast Breaking News &amp; Automated Price Shock
+              </h2>
+
+              <form onSubmit={handlePublishNews} className="space-y-4">
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Breaking Headline
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. RBI ANNOUNCES SURPRISE 50 BPS RATE CUT"
+                    value={newsDraft.title}
+                    onChange={(e) =>
+                      setNewsDraft((p) => ({ ...p, title: e.target.value }))
+                    }
+                    className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3.5 py-2 text-sm text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Flash Details / Market Note
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Optional detailed commentary displayed in participants' flash feed..."
+                    value={newsDraft.body}
+                    onChange={(e) =>
+                      setNewsDraft((p) => ({ ...p, body: e.target.value }))
+                    }
+                    className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3.5 py-2 text-xs text-slate-100"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Sentiment Badge
+                    </label>
+                    <select
+                      value={newsDraft.sentiment}
+                      onChange={(e) =>
+                        setNewsDraft((p) => ({
+                          ...p,
+                          sentiment: e.target.value as NewsSentiment,
+                        }))
+                      }
+                      className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                    >
+                      <option value="BULLISH">BULLISH</option>
+                      <option value="BEARISH">BEARISH</option>
+                      <option value="NEUTRAL">NEUTRAL</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Price Shock Target
+                    </label>
+                    <select
+                      value={newsDraft.target_type}
+                      onChange={(e) => {
+                        const tt = e.target.value as ShockTargetType;
+                        setNewsDraft((p) => ({
+                          ...p,
+                          target_type: tt,
+                          target_value:
+                            tt === "STOCK"
+                              ? stocks[0]?.ticker ?? ""
+                              : tt === "SECTOR"
+                              ? sectors[0] ?? ""
+                              : "",
+                        }));
+                      }}
+                      className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                    >
+                      <option value="NONE">News Only (No Shock)</option>
+                      <option value="STOCK">Specific Stock</option>
+                      <option value="SECTOR">Entire Sector</option>
+                      <option value="ALL">All Market Stocks</option>
+                    </select>
+                  </div>
+                </div>
+
+                {newsDraft.target_type !== "NONE" && (
+                  <div className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3.5 space-y-3">
+                    {newsDraft.target_type === "STOCK" && (
+                      <div>
+                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
+                          Select Target Stock
+                        </label>
+                        <select
+                          value={newsDraft.target_value}
+                          onChange={(e) =>
+                            setNewsDraft((p) => ({
+                              ...p,
+                              target_value: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                        >
+                          {stocks.map((s) => (
+                            <option key={s.id} value={s.ticker}>
+                              {s.ticker} — {s.name} ({formatINR(s.current_price)})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {newsDraft.target_type === "SECTOR" && (
+                      <div>
+                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
+                          Select Target Sector
+                        </label>
+                        <select
+                          value={newsDraft.target_value}
+                          onChange={(e) =>
+                            setNewsDraft((p) => ({
+                              ...p,
+                              target_value: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                        >
+                          {sectors.map((sec) => (
+                            <option key={sec} value={sec}>
+                              {sec}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
+                          Shock Impact (%)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min={-90}
+                          max={200}
+                          value={newsDraft.shock_pct}
+                          onChange={(e) =>
+                            setNewsDraft((p) => ({
+                              ...p,
+                              shock_pct: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
+                          Interpolation (Seconds)
+                        </label>
+                        <input
+                          type="number"
+                          min={2}
+                          max={120}
+                          value={newsDraft.duration_seconds}
+                          onChange={(e) =>
+                            setNewsDraft((p) => ({
+                              ...p,
+                              duration_seconds: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {[12, 8, -10, -15].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() =>
+                            setNewsDraft((p) => ({
+                              ...p,
+                              shock_pct: String(pct),
+                              sentiment: pct >= 0 ? "BULLISH" : "BEARISH",
+                            }))
+                          }
+                          className={`px-2.5 py-1 rounded text-[11px] font-mono border ${
+                            pct >= 0
+                              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                              : "bg-rose-500/10 text-rose-400 border-rose-500/30"
+                          }`}
+                        >
+                          {pct > 0 ? `+${pct}%` : `${pct}%`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono font-bold text-xs"
+                >
+                  Broadcast Flash &amp; Trigger Shock
+                </button>
+              </form>
+            </div>
+
+            <div className="lg:col-span-6 space-y-4">
+              {/* Active / Recent Shocks */}
+              <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] p-4">
+                <h3 className="text-xs font-mono font-bold uppercase text-slate-300 mb-3">
+                  Shock Interpolation Queue
+                </h3>
+                {shocks.length === 0 ? (
+                  <p className="text-xs text-slate-500">No shocks triggered yet.</p>
+                ) : (
+                  <div className="space-y-2 max-h-52 overflow-y-auto">
+                    {shocks.slice(0, 10).map((sh) => (
+                      <div
+                        key={sh.id}
+                        className="rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 flex items-center justify-between text-xs font-mono"
+                      >
+                        <div>
+                          <span className="font-bold text-slate-100">
+                            {sh.ticker}
+                          </span>{" "}
+                          <span
+                            className={
+                              sh.target_pct >= 0
+                                ? "text-emerald-400"
+                                : "text-rose-400"
+                            }
+                          >
+                            {sh.target_pct >= 0 ? "+" : ""}
+                            {sh.target_pct.toFixed(1)}%
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          Applied {sh.applied_pct.toFixed(1)}% •{" "}
+                          <span
+                            className={
+                              sh.completed ? "text-slate-400" : "text-amber-400"
+                            }
+                          >
+                            {sh.completed ? "COMPLETED" : "INTERPOLATING"}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Recent Broadcasts */}
+              <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] p-4">
+                <h3 className="text-xs font-mono font-bold uppercase text-slate-300 mb-3 flex items-center gap-1.5">
+                  <Newspaper className="w-3.5 h-3.5 text-cyan-400" />
+                  Published News Feed
+                </h3>
+                <div className="space-y-2.5 max-h-64 overflow-y-auto">
+                  {news.map((n) => (
+                    <div
+                      key={n.id}
+                      className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3"
+                    >
+                      <div className="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
+                        <span>
+                          {n.sentiment}{" "}
+                          {n.target_type !== "NONE"
+                            ? `• ${n.target_type} (${n.target_value || "ALL"}) ${
+                                n.shock_pct > 0 ? "+" : ""
+                              }${n.shock_pct}%`
+                            : ""}
+                        </span>
+                        <span>{formatTime(n.created_at)}</span>
+                      </div>
+                      <div className="text-xs font-semibold text-slate-100">
+                        {n.title}
+                      </div>
+                      {n.body && (
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {n.body}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: PRIVATE JUDGES' EVALUATION & EXPORT */}
+        {tab === "judges" && (
+          <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] overflow-hidden">
+            <div className="p-4 border-b border-[#1e2738] flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-100 flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-amber-400" />
+                  Confidential Final Standings (Admin &amp; Judges Only)
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Calculated live as Cash Balance + Current Value of Holdings.
+                  Strictly invisible to participants.
+                </p>
+              </div>
+              <a
+                href="/api/admin/export-csv"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-bold text-xs"
+              >
+                <Download className="w-4 h-4" />
+                Export Final Standings to CSV
+              </a>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-[#07090e] text-slate-400 font-mono uppercase text-[10px]">
+                  <tr>
+                    <th className="px-4 py-3">Rank</th>
+                    <th className="px-3 py-3">Team Name</th>
+                    <th className="px-3 py-3">College</th>
+                    <th className="px-3 py-3">Status</th>
+                    <th className="px-3 py-3 text-right">Cash Balance</th>
+                    <th className="px-3 py-3 text-right">Holdings Value</th>
+                    <th className="px-3 py-3 text-right">Total Net Worth</th>
+                    <th className="px-3 py-3 text-right">Return %</th>
+                    <th className="px-4 py-3 text-right">Trades</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1e2738]/70 font-mono tabular-nums">
+                  {teams.map((t, index) => (
+                    <tr key={t.id} className="hover:bg-[#131926]/40">
+                      <td className="px-4 py-3 font-bold text-amber-300">
+                        #{index + 1}
+                      </td>
+                      <td className="px-3 py-3 font-sans">
+                        <div className="font-semibold text-slate-100">
+                          {t.team_name}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {t.participant_names}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 font-sans text-slate-300">
+                        {t.college}
+                      </td>
+                      <td className="px-3 py-3">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            t.status === "APPROVED"
+                              ? "bg-emerald-500/15 text-emerald-400"
+                              : t.status === "PENDING"
+                              ? "bg-amber-500/15 text-amber-300"
+                              : "bg-rose-500/15 text-rose-400"
+                          }`}
+                        >
+                          {t.status}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-right text-slate-300">
+                        {formatINR(t.cash_balance)}
+                      </td>
+                      <td className="px-3 py-3 text-right text-slate-300">
+                        {formatINR(t.portfolio_value)}
+                      </td>
+                      <td className="px-3 py-3 text-right font-bold text-cyan-300">
+                        {formatINR(t.total_net_worth)}
+                      </td>
+                      <td
+                        className={`px-3 py-3 text-right font-semibold ${
+                          t.return_pct >= 0
+                            ? "text-emerald-400"
+                            : "text-rose-400"
+                        }`}
+                      >
+                        {formatPct(t.return_pct)}
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-300">
+                        {t.trade_count}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Modal: Manual Add Team */}
+      {showAddTeamModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl bg-[#0d111a] border border-[#1e2738] p-6">
+            <h3 className="text-base font-bold text-slate-100 mb-1">
+              Manual Add Team (Bypass Registration Window)
+            </h3>
+            <p className="text-xs text-slate-400 mb-4">
+              Immediately creates an APPROVED team even when registration is CLOSED.
+            </p>
+            <form onSubmit={handleManualAddTeam} className="space-y-3">
+              <input
+                type="text"
+                required
+                placeholder="Team Name"
+                value={newTeam.team_name}
+                onChange={(e) =>
+                  setNewTeam((p) => ({ ...p, team_name: e.target.value }))
+                }
+                className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Participant Names"
+                value={newTeam.participant_names}
+                onChange={(e) =>
+                  setNewTeam((p) => ({ ...p, participant_names: e.target.value }))
+                }
+                className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+              />
+              <input
+                type="text"
+                required
+                placeholder="College / Organization"
+                value={newTeam.college}
+                onChange={(e) =>
+                  setNewTeam((p) => ({ ...p, college: e.target.value }))
+                }
+                className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Email / Username"
+                value={newTeam.username}
+                onChange={(e) =>
+                  setNewTeam((p) => ({ ...p, username: e.target.value }))
+                }
+                className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Password (min 6 chars)"
+                value={newTeam.password}
+                onChange={(e) =>
+                  setNewTeam((p) => ({ ...p, password: e.target.value }))
+                }
+                className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+              />
+              <input
+                type="number"
+                required
+                min={0}
+                placeholder="Starting Cash (₹)"
+                value={newTeam.cash_balance}
+                onChange={(e) =>
+                  setNewTeam((p) => ({ ...p, cash_balance: e.target.value }))
+                }
+                className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+              />
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddTeamModal(false)}
+                  className="px-4 py-2 rounded-lg border border-[#1e2738] text-xs text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-4 py-2 rounded-lg bg-cyan-500 text-slate-950 font-bold text-xs"
+                >
+                  Create Approved Team
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Cash Balance */}
+      {cashModalTeam && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-xl bg-[#0d111a] border border-[#1e2738] p-6">
+            <h3 className="text-sm font-bold text-slate-100 mb-2">
+              Edit Cash Balance — {cashModalTeam.team_name}
+            </h3>
+            <input
+              type="number"
+              min={0}
+              step="any"
+              value={cashEditValue}
+              onChange={(e) => setCashEditValue(e.target.value)}
+              className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-sm font-mono text-slate-100 mb-4"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setCashModalTeam(null)}
+                className="px-3 py-1.5 rounded-lg border border-[#1e2738] text-xs text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  await handleTeamAction(
+                    cashModalTeam.id,
+                    { action: "EDIT_CASH", cash_balance: Number(cashEditValue) },
+                    `Updated cash balance for ${cashModalTeam.team_name}.`
+                  );
+                  setCashModalTeam(null);
+                }}
+                className="px-4 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-bold text-xs"
+              >
+                Save Cash
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Reset Password */}
+      {pwModalTeam && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-xl bg-[#0d111a] border border-[#1e2738] p-6">
+            <h3 className="text-sm font-bold text-slate-100 mb-2">
+              Reset Password — {pwModalTeam.team_name}
+            </h3>
+            <input
+              type="password"
+              minLength={6}
+              placeholder="New password (min 6 chars)"
+              value={pwEditValue}
+              onChange={(e) => setPwEditValue(e.target.value)}
+              className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-sm text-slate-100 mb-4"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setPwModalTeam(null)}
+                className="px-3 py-1.5 rounded-lg border border-[#1e2738] text-xs text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busy || pwEditValue.length < 6}
+                onClick={async () => {
+                  await handleTeamAction(
+                    pwModalTeam.id,
+                    { action: "RESET_PASSWORD", new_password: pwEditValue },
+                    `Password reset for ${pwModalTeam.team_name}.`
+                  );
+                  setPwModalTeam(null);
+                }}
+                className="px-4 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs disabled:opacity-50"
+              >
+                Reset Password
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Stock */}
+      {editingStock && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-xl bg-[#0d111a] border border-[#1e2738] p-6">
+            <h3 className="text-sm font-bold text-slate-100 mb-3">
+              Edit Stock — {editingStock.ticker}
+            </h3>
+            <form onSubmit={handleSaveStockEdit} className="space-y-3">
+              <input
+                type="text"
+                required
+                value={stockEditDraft.name}
+                onChange={(e) =>
+                  setStockEditDraft((p) => ({ ...p, name: e.target.value }))
+                }
+                placeholder="Name"
+                className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+              />
+              <input
+                type="text"
+                required
+                value={stockEditDraft.sector}
+                onChange={(e) =>
+                  setStockEditDraft((p) => ({ ...p, sector: e.target.value }))
+                }
+                placeholder="Sector"
+                className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+              />
+              <input
+                type="number"
+                required
+                min={1}
+                step="0.01"
+                value={stockEditDraft.current_price}
+                onChange={(e) =>
+                  setStockEditDraft((p) => ({
+                    ...p,
+                    current_price: e.target.value,
+                  }))
+                }
+                placeholder="Current Price"
+                className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+              />
+              <input
+                type="number"
+                required
+                min={0}
+                max={25}
+                step="0.1"
+                value={stockEditDraft.volatility_pct}
+                onChange={(e) =>
+                  setStockEditDraft((p) => ({
+                    ...p,
+                    volatility_pct: e.target.value,
+                  }))
+                }
+                placeholder="Volatility %"
+                className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+              />
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingStock(null)}
+                  className="px-3 py-1.5 rounded-lg border border-[#1e2738] text-xs text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-4 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-bold text-xs"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

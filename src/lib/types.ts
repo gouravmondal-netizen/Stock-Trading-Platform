@@ -1,0 +1,128 @@
+export type RegistrationState = "OPEN" | "APPROVAL_REQUIRED" | "CLOSED";
+export type MarketState = "WAITING" | "ACTIVE" | "PAUSED" | "ENDED";
+export type UserStatus = "APPROVED" | "PENDING" | "SUSPENDED";
+export type OrderSide = "BUY" | "SELL" | "SHORT" | "COVER";
+export type NewsSentiment = "BULLISH" | "BEARISH" | "NEUTRAL";
+export type ShockTargetType = "NONE" | "STOCK" | "SECTOR" | "ALL";
+
+export interface SystemSettings {
+  registration_state: RegistrationState;
+  registration_banner: string;
+  registration_closes_at: string | null;
+  default_starting_capital: number;
+  market_state: MarketState;
+  random_walk_enabled: boolean;
+  short_selling_enabled: boolean;
+  last_tick_at: string;
+  updated_at: string;
+}
+
+export interface Stock {
+  id: string;
+  ticker: string;
+  name: string;
+  sector: string;
+  initial_price: number;
+  previous_close: number;
+  current_price: number;
+  volatility_pct: number;
+  is_frozen: boolean;
+  updated_at: string;
+}
+
+export interface PricePoint {
+  time: number; // Unix seconds for TradingView lightweight-charts
+  value: number;
+}
+
+export interface HoldingWithStock {
+  id: string;
+  stock_id: string;
+  ticker: string;
+  name: string;
+  sector: string;
+  quantity: number;
+  avg_price: number;
+  current_price: number;
+  is_frozen: boolean;
+  market_value: number;
+  invested_value: number;
+  unrealized_pnl: number;
+  unrealized_pnl_pct: number;
+}
+
+export interface OrderRecord {
+  id: string;
+  stock_id: string;
+  ticker: string;
+  side: OrderSide;
+  quantity: number;
+  price: number;
+  total_value: number;
+  realized_pnl: number;
+  created_at: string;
+}
+
+export interface NewsFlash {
+  id: string;
+  title: string;
+  body: string;
+  sentiment: NewsSentiment;
+  target_type: ShockTargetType;
+  target_value: string | null;
+  shock_pct: number;
+  created_at: string;
+}
+
+export interface ParticipantProfile {
+  id: string;
+  team_name: string;
+  participant_names: string;
+  college: string;
+  username: string;
+  status: UserStatus;
+  cash_balance: number;
+  starting_capital: number;
+  created_at: string;
+}
+
+export interface PortfolioSummary {
+  cash_balance: number;
+  locked_short_margin: number;
+  available_margin: number;
+  invested_value: number;
+  current_portfolio_value: number;
+  total_net_worth: number;
+  unrealized_pnl: number;
+  unrealized_pnl_pct: number;
+  overall_return_pnl: number;
+  overall_return_pct: number;
+}
+
+export interface AdminTeamRow {
+  id: string;
+  team_name: string;
+  participant_names: string;
+  college: string;
+  username: string;
+  status: UserStatus;
+  cash_balance: number;
+  starting_capital: number;
+  portfolio_value: number;
+  total_net_worth: number;
+  return_pct: number;
+  trade_count: number;
+  created_at: string;
+}
+
+export interface PriceShockRecord {
+  id: string;
+  news_id: string | null;
+  stock_id: string;
+  ticker: string;
+  target_pct: number;
+  applied_pct: number;
+  duration_ms: number;
+  started_at: string;
+  completed: boolean;
+}

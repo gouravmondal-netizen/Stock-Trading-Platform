@@ -1,0 +1,284 @@
+import { getPool, withTransaction } from "./db";
+import { round2 } from "./trade-math";
+import type {
+  MarketState,
+  NewsFlash,
+  NewsSentiment,
+  PricePoint,
+  RegistrationState,
+  ShockTargetType,
+  Stock,
+  SystemSettings,
+} from "./types";
+
+const TICK_INTERVAL_MS = 2000;
+const MARKET_TICK_LOCK_KEY = 90210;
+
+interface SettingsRow {
+  registration_state: RegistrationState;
+  registration_banner: string;
+  registration_closes_at: Date | null;
+  default_starting_capital: string;
+  market_state: MarketState;
+  random_walk_enabled: boolean;
+  short_selling_enabled: boolean;
+  last_tick_at: Date;
+  updated_at: Date;
+}
+
+function mapSettings(row: SettingsRow): SystemSettings {
+  return {
+    registration_state: row.registration_state,
+    registration_banner: row.registration_banner,
+    registration_closes_at: row.registration_closes_at
+      ? row.registration_closes_at.toISOString()
+      : null,
+    default_starting_capital: Number(row.default_starting_capital),
+    market_state: row.market_state,
+    random_walk_enabled: row.random_walk_enabled,
+    short_selling_enabled: row.short_selling_enabled,
+    last_tick_at: row.last_tick_at.toISOString(),
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
+export async function getSystemSettings(): Promise<SystemSettings> {
+  const pool = getPool();
+  // Enforce auto-close countdown server-side before returning settings
+  await pool.query(
+    `UPDATE system_settings
+     SET registration_state = 'CLOSED', updated_at = NOW()
+     WHERE id = 1
+       AND registration_state <> 'CLOSED'
+       AND registration_closes_at IS NOT NULL
+       AND registration_closes_at <= NOW()`
+  );
+
+  const res = await pool.query<SettingsRow>(
+    "SELECT * FROM system_settings WHERE id = 1"
+  );
+  if (res.rows.length === 0) {
+    throw new Error("System settings row (id=1) missing. Run database seed.");
+  }
+  return mapSettings(res.rows[0]);
+}
+
+export async function getStocks(): Promise<Stock[]> {
+  const pool = getPool();
+  const res = await pool.query<{
+    id: string;
+    ticker: string;
+    name: string;
+    sector: string;
+    initial_price: string;
+    previous_close: string;
+    current_price: string;
+    volatility_pct: string;
+    is_frozen: boolean;
+    updated_at: Date;
+  }>(
+    `SELECT id, ticker, name, sector, initial_price, previous_close, current_price, volatility_pct, is_frozen, updated_at
+     FROM stocks
+     ORDER BY ticker ASC`
+  );
+
+  return res.rows.map((r) => ({
+    id: r.id,
+    ticker: r.ticker,
+    name: r.name,
+    sector: r.sector,
+    initial_price: Number(r.initial_price),
+    previous_close: Number(r.previous_close),
+    current_price: Number(r.current_price),
+    volatility_pct: Number(r.volatility_pct),
+    is_frozen: r.is_frozen,
+    updated_at: r.updated_at.toISOString(),
+  }));
+}
+
+export async function getNewsFlashes(limit = 25): Promise<NewsFlash[]> {
+  const pool = getPool();
+  const res = await pool.query<{
+    id: string;
+    title: string;
+    body: string;
+    sentiment: NewsSentiment;
+    target_type: ShockTargetType;
+    target_value: string | null;
+    shock_pct: string;
+    created_at: Date;
+  }>(
+    `SELECT id, title, body, sentiment, target_type, target_value, shock_pct, created_at
+     FROM news_flashes
+     ORDER BY created_at DESC
+     LIMIT $1`,
+    [limit]
+  );
+
+  return res.rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    body: r.body,
+    sentiment: r.sentiment,
+    target_type: r.target_type,
+    target_value: r.target_value,
+    shock_pct: Number(r.shock_pct),
+    created_at: r.created_at.toISOString(),
+  }));
+}
+
+export async function getStockPriceHistory(
+  stockId: string,
+  limit = 180
+): Promise<PricePoint[]> {
+  const pool = getPool();
+  const res = await pool.query<{ price: string; recorded_at: Date }>(
+    `SELECT price, recorded_at
+     FROM (
+       SELECT price, recorded_at
+       FROM price_history
+       WHERE stock_id = $1
+       ORDER BY recorded_at DESC
+       LIMIT $2
+     ) sub
+     ORDER BY recorded_at ASC`,
+    [stockId, limit]
+  );
+
+  // Deduplicate timestamps in seconds (lightweight-charts requires strictly ascending integer seconds)
+  const points: PricePoint[] = [];
+  let lastTime = 0;
+  for (const row of res.rows) {
+    let time = Math.floor(row.recorded_at.getTime() / 1000);
+    if (time <= lastTime) {
+      time = lastTime + 1;
+    }
+    lastTime = time;
+    points.push({ time, value: Number(row.price) });
+  }
+  return points;
+}
+
+export async function runMarketTickIfNeeded(force = false): Promise<boolean> {
+  return withTransaction(async (client) => {
+    const lockRes = await client.query<{ acquired: boolean }>(
+      "SELECT pg_try_advisory_xact_lock($1) AS acquired",
+      [MARKET_TICK_LOCK_KEY]
+    );
+    if (!lockRes.rows[0]?.acquired) {
+      return false;
+    }
+
+    // Check auto-close registration countdown as well
+    await client.query(
+      `UPDATE system_settings
+       SET registration_state = 'CLOSED', updated_at = NOW()
+       WHERE id = 1
+         AND registration_state <> 'CLOSED'
+         AND registration_closes_at IS NOT NULL
+         AND registration_closes_at <= NOW()`
+    );
+
+    const settingsRes = await client.query<{
+      market_state: MarketState;
+      random_walk_enabled: boolean;
+      last_tick_at: Date;
+    }>("SELECT market_state, random_walk_enabled, last_tick_at FROM system_settings WHERE id = 1");
+
+    if (settingsRes.rows.length === 0) return false;
+    const settings = settingsRes.rows[0];
+
+    if (settings.market_state !== "ACTIVE") {
+      return false;
+    }
+
+    const nowMs = Date.now();
+    const lastTickMs = settings.last_tick_at.getTime();
+    if (!force && nowMs - lastTickMs < TICK_INTERVAL_MS) {
+      return false;
+    }
+
+    const stocksRes = await client.query<{
+      id: string;
+      current_price: string;
+      volatility_pct: string;
+      is_frozen: boolean;
+    }>("SELECT id, current_price, volatility_pct, is_frozen FROM stocks");
+
+    const shocksRes = await client.query<{
+      id: string;
+      stock_id: string;
+      target_pct: string;
+      applied_pct: string;
+      base_price: string;
+      duration_ms: number;
+      started_at: Date;
+    }>(
+      `SELECT id, stock_id, target_pct, applied_pct, base_price, duration_ms, started_at
+       FROM price_shocks
+       WHERE completed = FALSE`
+    );
+
+    const shocksByStock = new Map<string, typeof shocksRes.rows>();
+    for (const shock of shocksRes.rows) {
+      const list = shocksByStock.get(shock.stock_id) ?? [];
+      list.push(shock);
+      shocksByStock.set(shock.stock_id, list);
+    }
+
+    const nowDate = new Date(nowMs);
+
+    for (const stock of stocksRes.rows) {
+      if (stock.is_frozen) continue;
+
+      let price = Number(stock.current_price);
+      const volatility = Number(stock.volatility_pct);
+
+      // 1. Apply smooth interpolated shock delta if any shocks are active for this stock
+      const stockShocks = shocksByStock.get(stock.id) ?? [];
+      for (const shock of stockShocks) {
+        const elapsed = Math.max(0, nowMs - shock.started_at.getTime());
+        const progress = Math.min(1, elapsed / Math.max(1000, shock.duration_ms));
+        const targetPct = Number(shock.target_pct);
+        const appliedPct = Number(shock.applied_pct);
+        const desiredPct = targetPct * progress;
+        const deltaPct = desiredPct - appliedPct;
+
+        if (Math.abs(deltaPct) > 0.0001) {
+          price += Number(shock.base_price) * (deltaPct / 100);
+        }
+
+        const completed = progress >= 1;
+        await client.query(
+          "UPDATE price_shocks SET applied_pct = $1, completed = $2 WHERE id = $3",
+          [desiredPct, completed, shock.id]
+        );
+      }
+
+      // 2. Apply subtle random-walk noise when enabled
+      if (settings.random_walk_enabled && volatility > 0) {
+        // Triangular distribution centered at 0 for realistic micro-ticks
+        const noise = (Math.random() + Math.random() - 1) * (volatility / 100) * 0.14;
+        price = price * (1 + noise);
+      }
+
+      const nextPrice = Math.max(1.0, round2(price));
+
+      await client.query(
+        "UPDATE stocks SET current_price = $1, updated_at = $2 WHERE id = $3",
+        [nextPrice, nowDate, stock.id]
+      );
+      await client.query(
+        "INSERT INTO price_history (stock_id, price, recorded_at) VALUES ($1, $2, $3)",
+        [stock.id, nextPrice, nowDate]
+      );
+    }
+
+    await client.query(
+      "UPDATE system_settings SET last_tick_at = $1, updated_at = $1 WHERE id = 1",
+      [nowDate]
+    );
+
+    return true;
+  });
+}

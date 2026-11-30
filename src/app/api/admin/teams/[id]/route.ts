@@ -1,0 +1,69 @@
+import { NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import { isAdminAuthenticated } from "@/lib/auth";
+import { getPool } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+
+export async function PATCH(
+  request: Request,
+  context: { params: { id: string } }
+) {
+  if (!(await isAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const userId = context.params.id;
+    const body = await request.json();
+    const action = String(body.action ?? "");
+    const pool = getPool();
+
+    if (action === "APPROVE") {
+      await pool.query(
+        "UPDATE users SET status = 'APPROVED', updated_at = NOW() WHERE id = $1",
+        [userId]
+      );
+    } else if (action === "SUSPEND") {
+      await pool.query(
+        "UPDATE users SET status = 'SUSPENDED', updated_at = NOW() WHERE id = $1",
+        [userId]
+      );
+    } else if (action === "EDIT_CASH") {
+      const cash = Number(body.cash_balance);
+      if (!Number.isFinite(cash) || cash < 0) {
+        return NextResponse.json(
+          { error: "Cash balance must be a non-negative number." },
+          { status: 400 }
+        );
+      }
+      await pool.query(
+        "UPDATE users SET cash_balance = $1, updated_at = NOW() WHERE id = $2",
+        [cash, userId]
+      );
+    } else if (action === "RESET_PASSWORD") {
+      const newPassword = String(body.new_password ?? "");
+      if (newPassword.length < 6) {
+        return NextResponse.json(
+          { error: "New password must be at least 6 characters." },
+          { status: 400 }
+        );
+      }
+      const hash = await bcrypt.hash(newPassword, 10);
+      await pool.query(
+        "UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2",
+        [hash, userId]
+      );
+    } else {
+      return NextResponse.json({ error: "Unknown team action." }, { status: 400 });
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Admin team update error:", error);
+    return NextResponse.json(
+      { error: "Failed to update team." },
+      { status: 500 }
+    );
+  }
+}

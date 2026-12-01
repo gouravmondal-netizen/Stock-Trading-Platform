@@ -43,7 +43,7 @@ export default function LoginPage() {
         <Link href="/" className="flex items-center gap-2.5 text-slate-100">
           <TrendingUp className="w-5 h-5 text-emerald-400" />
           <span className="font-mono font-bold text-sm tracking-wider">
-            APEX EXCHANGE
+            THE TRADING FLOOR
           </span>
         </Link>
         <Link

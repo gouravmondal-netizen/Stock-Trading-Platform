@@ -9,7 +9,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "APEX EXCHANGE | Finance Fest Trading Terminal",
+  title: "THE TRADING FLOOR | ASPIRE • BILLIONS",
   description:
     "Institutional virtual stock trading terminal for live Finance Management Fest competitions.",
 };

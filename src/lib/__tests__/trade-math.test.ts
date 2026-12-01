@@ -160,14 +160,24 @@ describe("buildPortfolioView", () => {
 });
 
 describe("verifyAdminCredentials", () => {
-  it("validates master admin env credentials using constant-time comparison", () => {
+  it("validates primary and secondary admin env credentials using constant-time comparison", () => {
     process.env.ADMIN_USERNAME = "master_owner";
     process.env.ADMIN_PASSWORD = "super_strong_password";
     process.env.ADMIN_SECRET_KEY = "owner_secret_key_xyz";
+    process.env.ADMIN_2_USERNAME = "co_admin";
+    process.env.ADMIN_2_PASSWORD = "second_strong_password";
+    process.env.ADMIN_2_SECRET_KEY = "second_secret_key_abc";
 
     expect(
       verifyAdminCredentials("master_owner", "super_strong_password", "owner_secret_key_xyz")
     ).toBe(true);
+    expect(
+      verifyAdminCredentials("co_admin", "second_strong_password", "second_secret_key_abc")
+    ).toBe(true);
+    // Reject mixed credentials across primary and secondary accounts
+    expect(
+      verifyAdminCredentials("co_admin", "super_strong_password", "second_secret_key_abc")
+    ).toBe(false);
     expect(
       verifyAdminCredentials("master_owner", "wrong", "owner_secret_key_xyz")
     ).toBe(false);

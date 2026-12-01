@@ -35,19 +35,30 @@ export function verifyAdminCredentials(
   password: string,
   secretKey: string
 ): boolean {
-  const expectedUser = process.env.ADMIN_USERNAME;
-  const expectedPass = process.env.ADMIN_PASSWORD;
-  const expectedSecret = process.env.ADMIN_SECRET_KEY;
+  const candidates = [
+    {
+      user: process.env.ADMIN_USERNAME,
+      pass: process.env.ADMIN_PASSWORD,
+      secret: process.env.ADMIN_SECRET_KEY,
+    },
+    {
+      user: process.env.ADMIN_2_USERNAME,
+      pass: process.env.ADMIN_2_PASSWORD,
+      secret: process.env.ADMIN_2_SECRET_KEY || process.env.ADMIN_SECRET_KEY,
+    },
+  ];
 
-  if (!expectedUser || !expectedPass || !expectedSecret) {
-    return false;
+  for (const cred of candidates) {
+    if (!cred.user || !cred.pass || !cred.secret) continue;
+    const userMatch = timingSafeCompare(username, cred.user);
+    const passMatch = timingSafeCompare(password, cred.pass);
+    const secretMatch = timingSafeCompare(secretKey, cred.secret);
+    if (userMatch && passMatch && secretMatch) {
+      return true;
+    }
   }
 
-  return (
-    timingSafeCompare(username, expectedUser) &&
-    timingSafeCompare(password, expectedPass) &&
-    timingSafeCompare(secretKey, expectedSecret)
-  );
+  return false;
 }
 
 export async function signUserToken(userId: string, username: string): Promise<string> {
@@ -147,9 +158,15 @@ export async function getAuthenticatedParticipant(): Promise<{
 export async function isAdminAuthenticated(request?: Request): Promise<boolean> {
   if (request) {
     const headerSecret = request.headers.get("x-admin-secret");
-    const expectedSecret = process.env.ADMIN_SECRET_KEY;
-    if (headerSecret && expectedSecret && timingSafeCompare(headerSecret, expectedSecret)) {
-      return true;
+    if (headerSecret) {
+      for (const expectedSecret of [
+        process.env.ADMIN_SECRET_KEY,
+        process.env.ADMIN_2_SECRET_KEY,
+      ]) {
+        if (expectedSecret && timingSafeCompare(headerSecret, expectedSecret)) {
+          return true;
+        }
+      }
     }
   }
 

@@ -1,23 +1,12 @@
 import { NextResponse } from "next/server";
-import {
-  getNewsFlashes,
-  getStocks,
-  getSystemSettings,
-  runMarketTickIfNeeded,
-} from "@/lib/market-engine";
+import { getMarketSnapshot } from "@/lib/market-engine";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await runMarketTickIfNeeded();
-    const [settings, stocks, news] = await Promise.all([
-      getSystemSettings(),
-      getStocks(),
-      getNewsFlashes(25),
-    ]);
-
-    return NextResponse.json({ settings, stocks, news });
+    const snapshot = await getMarketSnapshot();
+    return NextResponse.json(snapshot);
   } catch (error) {
     console.error("Market snapshot error:", error);
     return NextResponse.json(

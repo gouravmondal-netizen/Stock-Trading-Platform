@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { getPool, withTransaction } from "@/lib/db";
+import { invalidateMarketCache } from "@/lib/market-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +65,7 @@ export async function PATCH(
       }
     });
 
+    invalidateMarketCache();
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof Error) {
@@ -91,6 +93,7 @@ export async function DELETE(
     const stockId = context.params.id;
     const pool = getPool();
     await pool.query("DELETE FROM stocks WHERE id = $1", [stockId]);
+    invalidateMarketCache();
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Delete stock error:", error);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
+import { invalidateMarketCache } from "@/lib/market-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,7 @@ export async function POST(request: Request) {
       return id;
     });
 
+    invalidateMarketCache();
     return NextResponse.json({ id: stockId }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message === "DUPLICATE_TICKER") {

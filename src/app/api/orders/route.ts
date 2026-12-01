@@ -62,14 +62,14 @@ export async function POST(request: Request) {
         );
       }
 
-      // 2. Lock stock row (FOR UPDATE) & check circuit breaker
+      // 2. Read stock with shared lock (FOR SHARE) & check circuit breaker
       const stockRes = await client.query<{
         id: string;
         ticker: string;
         current_price: string;
         is_frozen: boolean;
       }>(
-        "SELECT id, ticker, current_price, is_frozen FROM stocks WHERE id = $1 FOR UPDATE",
+        "SELECT id, ticker, current_price, is_frozen FROM stocks WHERE id = $1 FOR SHARE",
         [stockId]
       );
       if (stockRes.rows.length === 0) {

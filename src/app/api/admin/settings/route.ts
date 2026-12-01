@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { getPool } from "@/lib/db";
-import { getSystemSettings } from "@/lib/market-engine";
+import { getSystemSettings, invalidateMarketCache } from "@/lib/market-engine";
 import type { MarketState, RegistrationState } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -97,6 +97,7 @@ export async function PATCH(request: Request) {
       values
     );
 
+    invalidateMarketCache();
     const settings = await getSystemSettings();
     return NextResponse.json({ settings });
   } catch (error) {

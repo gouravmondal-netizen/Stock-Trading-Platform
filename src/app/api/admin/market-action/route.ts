@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
-import { runMarketTickIfNeeded } from "@/lib/market-engine";
+import { invalidateMarketCache, runMarketTickIfNeeded } from "@/lib/market-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,7 @@ export async function POST(request: Request) {
 
     if (action === "MANUAL_TICK") {
       const ticked = await runMarketTickIfNeeded(true);
+      invalidateMarketCache();
       return NextResponse.json({ ok: true, ticked });
     }
 
@@ -30,6 +31,7 @@ export async function POST(request: Request) {
            SELECT id, initial_price, NOW() FROM stocks`
         );
       });
+      invalidateMarketCache();
       return NextResponse.json({ ok: true });
     }
 

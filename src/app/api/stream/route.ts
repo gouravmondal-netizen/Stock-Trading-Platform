@@ -1,8 +1,6 @@
 import {
-  getNewsFlashes,
-  getStocks,
-  getSystemSettings,
-  runMarketTickIfNeeded,
+  getCachedRegistrationStatus,
+  getMarketSnapshot,
 } from "@/lib/market-engine";
 
 export const dynamic = "force-dynamic";
@@ -47,21 +45,11 @@ export async function GET(request: Request) {
 
         while (!request.signal.aborted && Date.now() - startedAt < maxDurationMs) {
           if (channel === "registration") {
-            const settings = await getSystemSettings();
-            sendEvent("settings", {
-              registration_state: settings.registration_state,
-              registration_banner: settings.registration_banner,
-              registration_closes_at: settings.registration_closes_at,
-              default_starting_capital: settings.default_starting_capital,
-            });
+            const regStatus = await getCachedRegistrationStatus();
+            sendEvent("settings", regStatus);
           } else {
-            await runMarketTickIfNeeded();
-            const [settings, stocks, news] = await Promise.all([
-              getSystemSettings(),
-              getStocks(),
-              getNewsFlashes(25),
-            ]);
-            sendEvent("market", { settings, stocks, news });
+            const snapshot = await getMarketSnapshot();
+            sendEvent("market", snapshot);
           }
 
           await sleep(2000, request.signal);

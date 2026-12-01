@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
+import { invalidateMarketCache } from "@/lib/market-engine";
 import type { NewsSentiment, ShockTargetType } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -96,6 +97,7 @@ export async function POST(request: Request) {
       return { newsId, shocksQueued };
     });
 
+    invalidateMarketCache();
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
     console.error("Publish news error:", error);

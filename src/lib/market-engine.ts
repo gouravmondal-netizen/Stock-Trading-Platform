@@ -12,7 +12,36 @@ import type {
 } from "./types";
 
 const TICK_INTERVAL_MS = 2000;
+const SNAPSHOT_CACHE_TTL_MS = 1500;
 const MARKET_TICK_LOCK_KEY = 90210;
+
+export interface MarketSnapshot {
+  settings: SystemSettings;
+  stocks: Stock[];
+  news: NewsFlash[];
+}
+
+export interface RegistrationStatusSnapshot {
+  registration_state: RegistrationState;
+  registration_banner: string;
+  registration_closes_at: string | null;
+  default_starting_capital: number;
+}
+
+// Per-instance single-flight & short-TTL cache to prevent SSE DB pool starvation
+let cachedMarket: { data: MarketSnapshot; expiresAt: number } | null = null;
+let inflightMarket: Promise<MarketSnapshot> | null = null;
+
+let cachedReg: { data: RegistrationStatusSnapshot; expiresAt: number } | null = null;
+let inflightReg: Promise<RegistrationStatusSnapshot> | null = null;
+
+let lastLocalTickCheckMs = 0;
+
+export function invalidateMarketCache(): void {
+  cachedMarket = null;
+  cachedReg = null;
+  lastLocalTickCheckMs = 0;
+}
 
 interface SettingsRow {
   registration_state: RegistrationState;
@@ -44,15 +73,19 @@ function mapSettings(row: SettingsRow): SystemSettings {
 
 export async function getSystemSettings(): Promise<SystemSettings> {
   const pool = getPool();
-  // Enforce auto-close countdown server-side before returning settings
-  await pool.query(
+  // Enforce auto-close countdown server-side in a single round-trip when expired
+  const updated = await pool.query<SettingsRow>(
     `UPDATE system_settings
      SET registration_state = 'CLOSED', updated_at = NOW()
      WHERE id = 1
        AND registration_state <> 'CLOSED'
        AND registration_closes_at IS NOT NULL
-       AND registration_closes_at <= NOW()`
+       AND registration_closes_at <= NOW()
+     RETURNING *`
   );
+  if (updated.rows.length > 0) {
+    return mapSettings(updated.rows[0]);
+  }
 
   const res = await pool.query<SettingsRow>(
     "SELECT * FROM system_settings WHERE id = 1"
@@ -127,6 +160,70 @@ export async function getNewsFlashes(limit = 25): Promise<NewsFlash[]> {
   }));
 }
 
+export async function getCachedRegistrationStatus(): Promise<RegistrationStatusSnapshot> {
+  const now = Date.now();
+  if (cachedReg && cachedReg.expiresAt > now) {
+    return cachedReg.data;
+  }
+  if (inflightReg) {
+    return inflightReg;
+  }
+
+  inflightReg = (async () => {
+    try {
+      const settings = await getSystemSettings();
+      const data: RegistrationStatusSnapshot = {
+        registration_state: settings.registration_state,
+        registration_banner: settings.registration_banner,
+        registration_closes_at: settings.registration_closes_at,
+        default_starting_capital: settings.default_starting_capital,
+      };
+      cachedReg = { data, expiresAt: Date.now() + SNAPSHOT_CACHE_TTL_MS };
+      return data;
+    } finally {
+      inflightReg = null;
+    }
+  })();
+
+  return inflightReg;
+}
+
+export async function getMarketSnapshot(): Promise<MarketSnapshot> {
+  const now = Date.now();
+  if (cachedMarket && cachedMarket.expiresAt > now) {
+    return cachedMarket.data;
+  }
+  if (inflightMarket) {
+    return inflightMarket;
+  }
+
+  inflightMarket = (async () => {
+    try {
+      if (Date.now() - lastLocalTickCheckMs >= TICK_INTERVAL_MS - 200) {
+        lastLocalTickCheckMs = Date.now();
+        await runMarketTickIfNeeded(false);
+      }
+
+      const [settings, stocks, news] = await Promise.all([
+        getSystemSettings(),
+        getStocks(),
+        getNewsFlashes(25),
+      ]);
+
+      const snapshot: MarketSnapshot = { settings, stocks, news };
+      cachedMarket = {
+        data: snapshot,
+        expiresAt: Date.now() + SNAPSHOT_CACHE_TTL_MS,
+      };
+      return snapshot;
+    } finally {
+      inflightMarket = null;
+    }
+  })();
+
+  return inflightMarket;
+}
+
 export async function getStockPriceHistory(
   stockId: string,
   limit = 180
@@ -169,7 +266,7 @@ export async function runMarketTickIfNeeded(force = false): Promise<boolean> {
       return false;
     }
 
-    // Check auto-close registration countdown as well
+    // Check auto-close registration countdown
     await client.query(
       `UPDATE system_settings
        SET registration_state = 'CLOSED', updated_at = NOW()
@@ -198,26 +295,27 @@ export async function runMarketTickIfNeeded(force = false): Promise<boolean> {
       return false;
     }
 
-    const stocksRes = await client.query<{
-      id: string;
-      current_price: string;
-      volatility_pct: string;
-      is_frozen: boolean;
-    }>("SELECT id, current_price, volatility_pct, is_frozen FROM stocks");
-
-    const shocksRes = await client.query<{
-      id: string;
-      stock_id: string;
-      target_pct: string;
-      applied_pct: string;
-      base_price: string;
-      duration_ms: number;
-      started_at: Date;
-    }>(
-      `SELECT id, stock_id, target_pct, applied_pct, base_price, duration_ms, started_at
-       FROM price_shocks
-       WHERE completed = FALSE`
-    );
+    const [stocksRes, shocksRes] = await Promise.all([
+      client.query<{
+        id: string;
+        current_price: string;
+        volatility_pct: string;
+        is_frozen: boolean;
+      }>("SELECT id, current_price, volatility_pct, is_frozen FROM stocks"),
+      client.query<{
+        id: string;
+        stock_id: string;
+        target_pct: string;
+        applied_pct: string;
+        base_price: string;
+        duration_ms: number;
+        started_at: Date;
+      }>(
+        `SELECT id, stock_id, target_pct, applied_pct, base_price, duration_ms, started_at
+         FROM price_shocks
+         WHERE completed = FALSE`
+      ),
+    ]);
 
     const shocksByStock = new Map<string, typeof shocksRes.rows>();
     for (const shock of shocksRes.rows) {
@@ -227,6 +325,12 @@ export async function runMarketTickIfNeeded(force = false): Promise<boolean> {
     }
 
     const nowDate = new Date(nowMs);
+    const shockIds: string[] = [];
+    const shockAppliedPcts: number[] = [];
+    const shockCompletedFlags: boolean[] = [];
+
+    const stockIds: string[] = [];
+    const nextPrices: number[] = [];
 
     for (const stock of stocksRes.rows) {
       if (stock.is_frozen) continue;
@@ -234,7 +338,6 @@ export async function runMarketTickIfNeeded(force = false): Promise<boolean> {
       let price = Number(stock.current_price);
       const volatility = Number(stock.volatility_pct);
 
-      // 1. Apply smooth interpolated shock delta if any shocks are active for this stock
       const stockShocks = shocksByStock.get(stock.id) ?? [];
       for (const shock of stockShocks) {
         const elapsed = Math.max(0, nowMs - shock.started_at.getTime());
@@ -248,29 +351,46 @@ export async function runMarketTickIfNeeded(force = false): Promise<boolean> {
           price += Number(shock.base_price) * (deltaPct / 100);
         }
 
-        const completed = progress >= 1;
-        await client.query(
-          "UPDATE price_shocks SET applied_pct = $1, completed = $2 WHERE id = $3",
-          [desiredPct, completed, shock.id]
-        );
+        shockIds.push(shock.id);
+        shockAppliedPcts.push(desiredPct);
+        shockCompletedFlags.push(progress >= 1);
       }
 
-      // 2. Apply subtle random-walk noise when enabled
       if (settings.random_walk_enabled && volatility > 0) {
-        // Triangular distribution centered at 0 for realistic micro-ticks
         const noise = (Math.random() + Math.random() - 1) * (volatility / 100) * 0.14;
         price = price * (1 + noise);
       }
 
       const nextPrice = Math.max(1.0, round2(price));
+      stockIds.push(stock.id);
+      nextPrices.push(nextPrice);
+    }
+
+    // Batched UNNEST updates replace 16+ sequential round-trips with 2-3 fast statements
+    if (shockIds.length > 0) {
+      await client.query(
+        `UPDATE price_shocks AS ps
+         SET applied_pct = u.applied_pct, completed = u.completed
+         FROM UNNEST($1::uuid[], $2::numeric[], $3::boolean[]) AS u(id, applied_pct, completed)
+         WHERE ps.id = u.id`,
+        [shockIds, shockAppliedPcts, shockCompletedFlags]
+      );
+    }
+
+    if (stockIds.length > 0) {
+      await client.query(
+        `UPDATE stocks AS s
+         SET current_price = u.price, updated_at = $2
+         FROM UNNEST($1::uuid[], $3::numeric[]) AS u(id, price)
+         WHERE s.id = u.id`,
+        [stockIds, nowDate, nextPrices]
+      );
 
       await client.query(
-        "UPDATE stocks SET current_price = $1, updated_at = $2 WHERE id = $3",
-        [nextPrice, nowDate, stock.id]
-      );
-      await client.query(
-        "INSERT INTO price_history (stock_id, price, recorded_at) VALUES ($1, $2, $3)",
-        [stock.id, nextPrice, nowDate]
+        `INSERT INTO price_history (stock_id, price, recorded_at)
+         SELECT id, price, $2
+         FROM UNNEST($1::uuid[], $3::numeric[]) AS u(id, price)`,
+        [stockIds, nowDate, nextPrices]
       );
     }
 

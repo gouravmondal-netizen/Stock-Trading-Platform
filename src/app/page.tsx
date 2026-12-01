@@ -152,10 +152,6 @@ export default async function HomePage() {
           )}
         </div>
 
-        <p className="mt-4 text-xs font-mono text-slate-500 tracking-wide">
-          Long &amp; Short Enabled &nbsp;•&nbsp; Zero Slippage &nbsp;•&nbsp; Highest Closing Net Worth Wins
-        </p>
-
         <div className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="p-5 rounded-xl bg-[#0d111a] border border-[#1e2738]">
             <div className="text-xs font-mono uppercase tracking-wider text-slate-400">

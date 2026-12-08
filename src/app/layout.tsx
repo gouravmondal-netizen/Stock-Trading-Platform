@@ -9,7 +9,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "THE TRADING FLOOR | ASPIRE • BILLIONS",
+  title: "MARKET RUSH | ASPIRE • BILLIONS",
   description:
     "Institutional virtual stock trading terminal for live Finance Management Fest competitions.",
 };

@@ -59,7 +59,7 @@ export default async function HomePage() {
             </div>
             <div>
               <span className="font-mono font-bold tracking-wider text-slate-100 text-sm">
-                THE TRADING FLOOR
+                MARKET RUSH
               </span>
               <span className="block text-[11px] text-slate-400">
                 ASPIRE • BILLIONS • LIVE TRADING ROUND
@@ -197,7 +197,7 @@ export default async function HomePage() {
       </section>
 
       <footer className="relative z-10 border-t border-[#1e2738] py-4 px-6 text-center text-xs text-slate-500 font-mono">
-        THE TRADING FLOOR • OFFICIAL LIVE TRADING ARENA • ALL TRADES FINAL
+        MARKET RUSH • OFFICIAL LIVE TRADING ARENA • ALL TRADES FINAL
       </footer>
     </main>
   );

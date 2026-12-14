@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     const sector = String(body.sector ?? "").trim();
     const initialPrice = Number(body.initial_price);
     const volatilityPct = Number(body.volatility_pct ?? 1.5);
+    const allowShort = body.allow_short !== undefined ? Boolean(body.allow_short) : true;
 
     if (!ticker || !name || !sector || !Number.isFinite(initialPrice) || initialPrice <= 0) {
       return NextResponse.json(
@@ -39,10 +40,10 @@ export async function POST(request: Request) {
       }
 
       const res = await client.query<{ id: string }>(
-        `INSERT INTO stocks (ticker, name, sector, initial_price, previous_close, current_price, volatility_pct)
-         VALUES ($1, $2, $3, $4, $4, $4, $5)
+        `INSERT INTO stocks (ticker, name, sector, initial_price, previous_close, current_price, volatility_pct, allow_short)
+         VALUES ($1, $2, $3, $4, $4, $4, $5, $6)
          RETURNING id`,
-        [ticker, name, sector, initialPrice, volatilityPct]
+        [ticker, name, sector, initialPrice, volatilityPct, allowShort]
       );
       const id = res.rows[0].id;
 

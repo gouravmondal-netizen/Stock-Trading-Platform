@@ -29,6 +29,7 @@ export interface Stock {
   current_price: number;
   volatility_pct: number;
   is_frozen: boolean;
+  allow_short: boolean;
   updated_at: string;
 }
 

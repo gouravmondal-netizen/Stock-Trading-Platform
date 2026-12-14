@@ -21,16 +21,25 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const stockId = String(body.stockId ?? "").trim();
-    const action = body.action === "SELL" ? "SELL" : body.action === "BUY" ? "BUY" : null;
+    const requestedAction =
+      body.action === "SHORT"
+        ? "SHORT"
+        : body.action === "SELL"
+        ? "SELL"
+        : body.action === "BUY"
+        ? "BUY"
+        : null;
     const orderMode = body.orderMode === "AMOUNT" ? "AMOUNT" : "SHARES";
     const allowShortRequested = Boolean(body.allowShort);
 
-    if (!stockId || !action) {
+    if (!stockId || !requestedAction) {
       return NextResponse.json(
-        { error: "Valid stockId and action (BUY/SELL) are required." },
+        { error: "Valid stockId and action (BUY/SELL/SHORT) are required." },
         { status: 400 }
       );
     }
+    const effectiveAction: "BUY" | "SELL" =
+      requestedAction === "BUY" ? "BUY" : "SELL";
 
     const result = await withTransaction(async (client) => {
       // 1. Check market state inside transaction
@@ -56,20 +65,24 @@ export async function POST(request: Request) {
         throw new TradeValidationError(stateMsg[settings.market_state], 403);
       }
 
-      if (action === "BUY" && !settings.buy_enabled) {
+      if (requestedAction === "BUY" && !settings.buy_enabled) {
         throw new TradeValidationError(
           "Buying is currently disabled by the Admin.",
           403
         );
       }
-      if (action === "SELL" && !settings.sell_enabled) {
+      if (requestedAction === "SELL" && !settings.sell_enabled) {
         throw new TradeValidationError(
           "Selling is currently disabled by the Admin.",
           403
         );
       }
-
-      const allowShort = allowShortRequested && settings.short_selling_enabled;
+      if (requestedAction === "SHORT" && !settings.short_selling_enabled) {
+        throw new TradeValidationError(
+          "Short-selling is currently disabled by the Admin.",
+          403
+        );
+      }
       if (allowShortRequested && !settings.short_selling_enabled) {
         throw new TradeValidationError(
           "Short-selling is currently disabled by the Admin.",
@@ -83,8 +96,9 @@ export async function POST(request: Request) {
         ticker: string;
         current_price: string;
         is_frozen: boolean;
+        allow_short: boolean;
       }>(
-        "SELECT id, ticker, current_price, is_frozen FROM stocks WHERE id = $1 FOR SHARE",
+        "SELECT id, ticker, current_price, is_frozen, allow_short FROM stocks WHERE id = $1 FOR SHARE",
         [stockId]
       );
       if (stockRes.rows.length === 0) {
@@ -94,6 +108,12 @@ export async function POST(request: Request) {
       if (stock.is_frozen) {
         throw new TradeValidationError(
           `${stock.ticker} is currently halted (Circuit Breaker active).`,
+          403
+        );
+      }
+      if (requestedAction === "SHORT" && !stock.allow_short) {
+        throw new TradeValidationError(
+          `Short-selling is disabled for ${stock.ticker} by the Admin.`,
           403
         );
       }
@@ -168,8 +188,28 @@ export async function POST(request: Request) {
         }
       }
 
+      const oldQty = currentHolding?.quantity ?? 0;
+      let allowShort = false;
+      if (requestedAction === "SHORT") {
+        if (oldQty > 0) {
+          throw new TradeValidationError(
+            "Close your long position first (SELL) before opening a SHORT position on this stock.",
+            400
+          );
+        }
+        allowShort = true;
+      } else if (requestedAction === "SELL" && allowShortRequested) {
+        if (quantity > Math.max(0, oldQty) && !stock.allow_short) {
+          throw new TradeValidationError(
+            `Short-selling is disabled for ${stock.ticker} by the Admin.`,
+            403
+          );
+        }
+        allowShort = true;
+      }
+
       const transition = calculateTradeTransition({
-        action,
+        action: effectiveAction,
         quantity,
         executionPrice,
         cashBalance,

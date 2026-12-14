@@ -112,9 +112,10 @@ export async function getStocks(): Promise<Stock[]> {
     current_price: string;
     volatility_pct: string;
     is_frozen: boolean;
+    allow_short: boolean;
     updated_at: Date;
   }>(
-    `SELECT id, ticker, name, sector, initial_price, previous_close, current_price, volatility_pct, is_frozen, updated_at
+    `SELECT id, ticker, name, sector, initial_price, previous_close, current_price, volatility_pct, is_frozen, allow_short, updated_at
      FROM stocks
      ORDER BY ticker ASC`
   );
@@ -129,6 +130,7 @@ export async function getStocks(): Promise<Stock[]> {
     current_price: Number(r.current_price),
     volatility_pct: Number(r.volatility_pct),
     is_frozen: r.is_frozen,
+    allow_short: r.allow_short ?? true,
     updated_at: r.updated_at.toISOString(),
   }));
 }

@@ -75,11 +75,10 @@ export default function TerminalClient({
   const [connected, setConnected] = useState(false);
 
   // Order ticket state
-  const [orderAction, setOrderAction] = useState<"BUY" | "SELL">("BUY");
+  const [orderAction, setOrderAction] = useState<"BUY" | "SELL" | "SHORT">("BUY");
   const [orderMode, setOrderMode] = useState<"SHARES" | "AMOUNT">("SHARES");
   const [quantityInput, setQuantityInput] = useState("10");
   const [amountInput, setAmountInput] = useState("25000");
-  const [allowShort, setAllowShort] = useState(false);
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
 
@@ -283,7 +282,7 @@ export default function TerminalClient({
           orderMode,
           quantity: orderMode === "SHARES" ? Number(quantityInput) : undefined,
           amount: orderMode === "AMOUNT" ? Number(amountInput) : undefined,
-          allowShort: allowShort && settings.short_selling_enabled,
+          allowShort: orderAction === "SHORT",
         }),
       });
       const data = await res.json();
@@ -362,6 +361,14 @@ export default function TerminalClient({
       ? "Buying is currently disabled by the Admin."
       : orderAction === "SELL" && !settings.sell_enabled
       ? "Selling is currently disabled by the Admin."
+      : orderAction === "SELL" && (!selectedHolding || selectedHolding.quantity <= 0)
+      ? "No long shares held to sell. Switch to SHORT to short-sell."
+      : orderAction === "SHORT" && !settings.short_selling_enabled
+      ? "Short-selling is currently disabled by the Admin."
+      : orderAction === "SHORT" && selectedStock && !selectedStock.allow_short
+      ? `Short-selling is disabled for ${selectedStock.ticker} by the Admin.`
+      : orderAction === "SHORT" && selectedHolding && selectedHolding.quantity > 0
+      ? "Close your long position first (SELL) before opening a SHORT."
       : null;
 
   return (
@@ -620,6 +627,11 @@ export default function TerminalClient({
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-[9px] font-mono text-cyan-300">
                           <Snowflake className="w-2.5 h-2.5" />
                           FROZEN
+                        </span>
+                      )}
+                      {!stock.allow_short && (
+                        <span className="inline-flex items-center px-1 py-0.5 rounded bg-slate-800 border border-[#1e2738] text-[9px] font-mono text-slate-400">
+                          NO SHORT
                         </span>
                       )}
                     </div>
@@ -904,8 +916,8 @@ export default function TerminalClient({
               </div>
             )}
 
-            {/* BUY / SELL Toggle */}
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-[#07090e] border border-[#1e2738] mb-3">
+            {/* BUY / SELL / SHORT Selector */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-lg bg-[#07090e] border border-[#1e2738] mb-3">
               <button
                 type="button"
                 onClick={() => {
@@ -918,7 +930,11 @@ export default function TerminalClient({
                     : "text-slate-400 hover:text-slate-200"
                 } ${!settings.buy_enabled ? "opacity-50" : ""}`}
               >
-                {settings.buy_enabled ? "BUY" : "BUY (OFF)"}
+                {!settings.buy_enabled
+                  ? "BUY (OFF)"
+                  : selectedHolding && selectedHolding.quantity < 0
+                  ? "BUY / COVER"
+                  : "BUY"}
               </button>
               <button
                 type="button"
@@ -932,11 +948,29 @@ export default function TerminalClient({
                     : "text-slate-400 hover:text-slate-200"
                 } ${!settings.sell_enabled ? "opacity-50" : ""}`}
               >
-                {!settings.sell_enabled
-                  ? "SELL (OFF)"
-                  : allowShort && (!selectedHolding || selectedHolding.quantity <= 0)
-                  ? "SHORT SELL"
-                  : "SELL"}
+                {settings.sell_enabled ? "SELL" : "SELL (OFF)"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderAction("SHORT");
+                  setOrderError(null);
+                }}
+                className={`py-2 rounded-md text-xs font-mono font-bold transition-colors ${
+                  orderAction === "SHORT"
+                    ? "bg-amber-500 text-slate-950"
+                    : "text-slate-400 hover:text-slate-200"
+                } ${
+                  !settings.short_selling_enabled ||
+                  (selectedStock && !selectedStock.allow_short)
+                    ? "opacity-50"
+                    : ""
+                }`}
+              >
+                {!settings.short_selling_enabled ||
+                (selectedStock && !selectedStock.allow_short)
+                  ? "SHORT (OFF)"
+                  : "SHORT"}
               </button>
             </div>
 
@@ -1024,20 +1058,16 @@ export default function TerminalClient({
                 </div>
               )}
 
-              {/* Short-Sell Toggle */}
-              {settings.short_selling_enabled && orderAction === "SELL" && (
-                <label className="flex items-center justify-between rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 cursor-pointer">
-                  <span className="text-xs text-slate-300">
-                    Allow Short-Selling
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={allowShort}
-                    onChange={(e) => setAllowShort(e.target.checked)}
-                    className="accent-amber-400 w-4 h-4"
-                  />
-                </label>
-              )}
+              {/* Short-Sell Collateral Note */}
+              {orderAction === "SHORT" &&
+                settings.short_selling_enabled &&
+                selectedStock?.allow_short && (
+                  <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-[11px] text-amber-200">
+                    Short-selling locks 100% cash collateral against short
+                    liability. Use <span className="font-mono font-bold">BUY / COVER</span> to
+                    close a short position.
+                  </div>
+                )}
 
               {/* Order Summary Box */}
               <div className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3 space-y-1.5 text-xs font-mono">
@@ -1078,6 +1108,8 @@ export default function TerminalClient({
                 className={`w-full py-3 rounded-lg font-mono font-bold text-xs tracking-wide transition-colors disabled:opacity-40 ${
                   orderAction === "BUY"
                     ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                    : orderAction === "SHORT"
+                    ? "bg-amber-500 hover:bg-amber-400 text-slate-950"
                     : "bg-rose-500 hover:bg-rose-400 text-white"
                 }`}
               >

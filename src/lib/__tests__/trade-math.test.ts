@@ -124,6 +124,7 @@ describe("buildPortfolioView", () => {
         current_price: 120,
         volatility_pct: 1.5,
         is_frozen: false,
+        allow_short: true,
         updated_at: new Date().toISOString(),
       },
       {
@@ -136,6 +137,7 @@ describe("buildPortfolioView", () => {
         current_price: 180,
         volatility_pct: 1.4,
         is_frozen: false,
+        allow_short: true,
         updated_at: new Date().toISOString(),
       },
     ];

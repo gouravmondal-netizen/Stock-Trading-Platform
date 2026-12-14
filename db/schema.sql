@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS stocks (
   current_price NUMERIC(14, 2) NOT NULL CHECK (current_price > 0),
   volatility_pct NUMERIC(6, 2) NOT NULL DEFAULT 1.50 CHECK (volatility_pct >= 0 AND volatility_pct <= 25),
   is_frozen BOOLEAN NOT NULL DEFAULT FALSE,
+  allow_short BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

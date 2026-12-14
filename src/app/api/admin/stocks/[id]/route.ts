@@ -42,6 +42,10 @@ export async function PATCH(
         updates.push(`is_frozen = $${idx++}`);
         values.push(Boolean(body.is_frozen));
       }
+      if (body.allow_short !== undefined) {
+        updates.push(`allow_short = $${idx++}`);
+        values.push(Boolean(body.allow_short));
+      }
       if (body.current_price !== undefined) {
         const price = Number(body.current_price);
         if (!Number.isFinite(price) || price <= 0) {

@@ -102,6 +102,7 @@ export default function AdminDashboard({
     sector: "",
     initial_price: "",
     volatility_pct: "1.5",
+    allow_short: true,
   });
   const [editingStock, setEditingStock] = useState<Stock | null>(null);
   const [stockEditDraft, setStockEditDraft] = useState({
@@ -248,6 +249,7 @@ export default function AdminDashboard({
           sector: newStock.sector,
           initial_price: Number(newStock.initial_price),
           volatility_pct: Number(newStock.volatility_pct),
+          allow_short: newStock.allow_short,
         }),
       });
       const data = await res.json();
@@ -261,6 +263,7 @@ export default function AdminDashboard({
         sector: "",
         initial_price: "",
         volatility_pct: "1.5",
+        allow_short: true,
       });
       await refreshOverview();
       notify("New stock listed on the exchange.");
@@ -284,6 +287,28 @@ export default function AdminDashboard({
       await refreshOverview();
       notify(
         `${stock.ticker} ${!stock.is_frozen ? "FROZEN (Circuit Breaker ON)" : "UNFROZEN (Trading Resumed)"}.`
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleToggleStockShort(stock: Stock) {
+    setBusy(true);
+    try {
+      const nextAllowShort = !stock.allow_short;
+      const res = await fetch(`/api/admin/stocks/${stock.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allow_short: nextAllowShort }),
+      });
+      if (!res.ok) {
+        fail("Failed to update stock short-selling permission.");
+        return;
+      }
+      await refreshOverview();
+      notify(
+        `Short-selling ${nextAllowShort ? "ENABLED" : "DISABLED"} for ${stock.ticker}.`
       );
     } finally {
       setBusy(false);
@@ -1090,6 +1115,20 @@ export default function AdminDashboard({
                       className="rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
                     />
                   </div>
+                  <label className="col-span-2 flex items-center justify-between rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-300 cursor-pointer">
+                    <span>Allow Short-Selling on this stock</span>
+                    <input
+                      type="checkbox"
+                      checked={newStock.allow_short}
+                      onChange={(e) =>
+                        setNewStock((p) => ({
+                          ...p,
+                          allow_short: e.target.checked,
+                        }))
+                      }
+                      className="accent-amber-500 w-4 h-4"
+                    />
+                  </label>
                   <button
                     type="submit"
                     disabled={busy}
@@ -1115,6 +1154,7 @@ export default function AdminDashboard({
                       <th className="px-3 py-3 text-right">Initial</th>
                       <th className="px-3 py-3 text-right">Live Price</th>
                       <th className="px-3 py-3 text-right">Vol %</th>
+                      <th className="px-3 py-3">Shorting</th>
                       <th className="px-3 py-3">Circuit Breaker</th>
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
@@ -1139,6 +1179,18 @@ export default function AdminDashboard({
                         </td>
                         <td className="px-3 py-3 text-right text-slate-300">
                           {s.volatility_pct}%
+                        </td>
+                        <td className="px-3 py-3">
+                          <button
+                            onClick={() => handleToggleStockShort(s)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-bold border ${
+                              s.allow_short
+                                ? "bg-amber-500/15 text-amber-300 border-amber-500/40"
+                                : "bg-[#07090e] text-slate-400 border-[#1e2738] hover:text-slate-200"
+                            }`}
+                          >
+                            {s.allow_short ? "SHORT ON" : "NO SHORT"}
+                          </button>
                         </td>
                         <td className="px-3 py-3">
                           <button

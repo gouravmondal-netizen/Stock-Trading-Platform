@@ -106,7 +106,7 @@ CREATE TABLE IF NOT EXISTS news_flashes (
     CHECK (sentiment IN ('BULLISH', 'BEARISH', 'NEUTRAL')),
   target_type VARCHAR(12) NOT NULL DEFAULT 'NONE'
     CHECK (target_type IN ('NONE', 'STOCK', 'SECTOR', 'ALL')),
-  target_value VARCHAR(60),
+  target_value TEXT,
   shock_pct NUMERIC(7, 2) NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

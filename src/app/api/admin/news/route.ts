@@ -24,7 +24,36 @@ export async function POST(request: Request) {
     const targetType: ShockTargetType = VALID_TARGETS.includes(body.target_type)
       ? body.target_type
       : "NONE";
-    const targetValue = body.target_value ? String(body.target_value).trim() : null;
+    const rawTargetValue = body.target_value ? String(body.target_value).trim() : null;
+    const rawTargetSectors: string[] = Array.isArray(body.target_sectors)
+      ? Array.from(
+          new Set(
+            body.target_sectors
+              .map((s: unknown) => String(s ?? "").trim())
+              .filter(Boolean)
+          )
+        )
+      : rawTargetValue
+      ? Array.from(
+          new Set(
+            rawTargetValue
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          )
+        )
+      : [];
+
+    if (targetType === "SECTOR" && rawTargetSectors.length === 0) {
+      return NextResponse.json(
+        { error: "Select at least one sector for a sector-targeted shock." },
+        { status: 400 }
+      );
+    }
+
+    const targetValue =
+      targetType === "SECTOR" ? rawTargetSectors.join(", ") : rawTargetValue;
+
     const shockPct = Number(body.shock_pct ?? 0);
     const durationSeconds = Number(body.duration_seconds ?? 15);
 
@@ -74,9 +103,9 @@ export async function POST(request: Request) {
         if (targetType === "STOCK" && targetValue) {
           stocksQuery += " AND UPPER(ticker) = UPPER($1)";
           queryParams.push(targetValue);
-        } else if (targetType === "SECTOR" && targetValue) {
-          stocksQuery += " AND LOWER(sector) = LOWER($1)";
-          queryParams.push(targetValue);
+        } else if (targetType === "SECTOR" && rawTargetSectors.length > 0) {
+          stocksQuery += " AND LOWER(sector) = ANY($1::text[])";
+          queryParams.push(rawTargetSectors.map((s) => s.toLowerCase()));
         }
 
         const matchedStocks = await client.query<{

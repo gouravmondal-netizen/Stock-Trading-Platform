@@ -118,6 +118,7 @@ export default function AdminDashboard({
     sentiment: "BULLISH" as NewsSentiment,
     target_type: "NONE" as ShockTargetType,
     target_value: initialStocks[0]?.ticker ?? "",
+    target_sectors: [] as string[],
     shock_pct: "12",
     duration_seconds: "15",
   });
@@ -339,6 +340,10 @@ export default function AdminDashboard({
 
   async function handlePublishNews(e: React.FormEvent) {
     e.preventDefault();
+    if (newsDraft.target_type === "SECTOR" && newsDraft.target_sectors.length === 0) {
+      fail("Please select at least one sector for a sector shock.");
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch("/api/admin/news", {
@@ -346,6 +351,10 @@ export default function AdminDashboard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...newsDraft,
+          target_value:
+            newsDraft.target_type === "SECTOR"
+              ? newsDraft.target_sectors.join(", ")
+              : newsDraft.target_value,
           shock_pct: Number(newsDraft.shock_pct),
           duration_seconds: Number(newsDraft.duration_seconds),
         }),
@@ -1251,18 +1260,22 @@ export default function AdminDashboard({
                           ...p,
                           target_type: tt,
                           target_value:
-                            tt === "STOCK"
-                              ? stocks[0]?.ticker ?? ""
-                              : tt === "SECTOR"
-                              ? sectors[0] ?? ""
-                              : "",
+                            tt === "STOCK" ? stocks[0]?.ticker ?? "" : "",
+                          target_sectors:
+                            tt === "SECTOR"
+                              ? p.target_sectors.length > 0
+                                ? p.target_sectors
+                                : sectors[0]
+                                ? [sectors[0]]
+                                : []
+                              : p.target_sectors,
                         }));
                       }}
                       className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
                     >
                       <option value="NONE">News Only (No Shock)</option>
                       <option value="STOCK">Specific Stock</option>
-                      <option value="SECTOR">Entire Sector</option>
+                      <option value="SECTOR">Selected Sector(s)</option>
                       <option value="ALL">All Market Stocks</option>
                     </select>
                   </div>
@@ -1296,25 +1309,65 @@ export default function AdminDashboard({
 
                     {newsDraft.target_type === "SECTOR" && (
                       <div>
-                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                          Select Target Sector
-                        </label>
-                        <select
-                          value={newsDraft.target_value}
-                          onChange={(e) =>
-                            setNewsDraft((p) => ({
-                              ...p,
-                              target_value: e.target.value,
-                            }))
-                          }
-                          className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
-                        >
-                          {sectors.map((sec) => (
-                            <option key={sec} value={sec}>
-                              {sec}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <label className="block text-[11px] font-mono text-slate-400">
+                            Select Target Sectors ({newsDraft.target_sectors.length})
+                          </label>
+                          <div className="flex items-center gap-2 text-[10px] font-mono">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNewsDraft((p) => ({
+                                  ...p,
+                                  target_sectors: [...sectors],
+                                }))
+                              }
+                              className="text-cyan-400 hover:text-cyan-300"
+                            >
+                              Select All
+                            </button>
+                            <span className="text-slate-600">|</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNewsDraft((p) => ({
+                                  ...p,
+                                  target_sectors: [],
+                                }))
+                              }
+                              className="text-slate-400 hover:text-slate-200"
+                            >
+                              Clear
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {sectors.map((sec) => {
+                            const selected = newsDraft.target_sectors.includes(sec);
+                            const count = stocks.filter((s) => s.sector === sec).length;
+                            return (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() =>
+                                  setNewsDraft((p) => ({
+                                    ...p,
+                                    target_sectors: selected
+                                      ? p.target_sectors.filter((item) => item !== sec)
+                                      : [...p.target_sectors, sec],
+                                  }))
+                                }
+                                className={`px-2.5 py-1.5 rounded-md text-xs font-mono border transition-colors ${
+                                  selected
+                                    ? "bg-amber-500/20 text-amber-300 border-amber-500/50 font-semibold"
+                                    : "bg-[#0d111a] text-slate-400 border-[#1e2738] hover:text-slate-200"
+                                }`}
+                              >
+                                {sec} ({count})
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
 

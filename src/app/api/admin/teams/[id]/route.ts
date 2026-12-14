@@ -1,9 +1,33 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { isAdminAuthenticated } from "@/lib/auth";
+import { getAdminTeamTradeDetails } from "@/lib/admin-queries";
 import { getPool } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
+
+export async function GET(
+  request: Request,
+  context: { params: { id: string } }
+) {
+  if (!(await isAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const details = await getAdminTeamTradeDetails(context.params.id);
+    if (!details) {
+      return NextResponse.json({ error: "Team not found." }, { status: 404 });
+    }
+    return NextResponse.json(details);
+  } catch (error) {
+    console.error("Admin team details error:", error);
+    return NextResponse.json(
+      { error: "Failed to load team trading details." },
+      { status: 500 }
+    );
+  }
+}
 
 export async function PATCH(
   request: Request,

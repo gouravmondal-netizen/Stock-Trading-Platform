@@ -6,6 +6,7 @@ import {
   Activity,
   Ban,
   Check,
+  ChevronRight,
   Clock,
   Download,
   Edit3,
@@ -21,10 +22,12 @@ import {
   Trophy,
   UserPlus,
   Users,
+  X,
   Zap,
 } from "lucide-react";
 import { formatINR, formatPct, formatTime } from "@/lib/format";
 import type {
+  AdminTeamDetails,
   AdminTeamRow,
   MarketState,
   NewsFlash,
@@ -88,6 +91,9 @@ export default function AdminDashboard({
   const [cashEditValue, setCashEditValue] = useState("");
   const [pwModalTeam, setPwModalTeam] = useState<AdminTeamRow | null>(null);
   const [pwEditValue, setPwEditValue] = useState("");
+  const [selectedTeamDetails, setSelectedTeamDetails] =
+    useState<AdminTeamDetails | null>(null);
+  const [loadingTeamDetails, setLoadingTeamDetails] = useState(false);
 
   // Tab 2 Stock controls
   const [newStock, setNewStock] = useState({
@@ -376,6 +382,29 @@ export default function AdminDashboard({
       notify("All news flashes cleared.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function openTeamDetails(teamId: string) {
+    setLoadingTeamDetails(true);
+    try {
+      const res = await fetch(`/api/admin/teams/${teamId}`, {
+        cache: "no-store",
+      });
+      if (res.status === 401) {
+        router.push("/admin/login");
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        fail(data.error || "Failed to load team trading details.");
+        return;
+      }
+      setSelectedTeamDetails(data);
+    } catch {
+      fail("Network error loading team trading details.");
+    } finally {
+      setLoadingTeamDetails(false);
     }
   }
 
@@ -1475,7 +1504,8 @@ export default function AdminDashboard({
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
                   Calculated live as Cash Balance + Current Value of Holdings.
-                  Strictly invisible to participants.
+                  Tap any team row to inspect full trading volume, positions,
+                  and order history.
                 </p>
               </div>
               <a
@@ -1499,12 +1529,17 @@ export default function AdminDashboard({
                     <th className="px-3 py-3 text-right">Holdings Value</th>
                     <th className="px-3 py-3 text-right">Total Net Worth</th>
                     <th className="px-3 py-3 text-right">Return %</th>
+                    <th className="px-3 py-3 text-right">Traded Vol</th>
                     <th className="px-4 py-3 text-right">Trades</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1e2738]/70 font-mono tabular-nums">
                   {teams.map((t, index) => (
-                    <tr key={t.id} className="hover:bg-[#131926]/40">
+                    <tr
+                      key={t.id}
+                      onClick={() => openTeamDetails(t.id)}
+                      className="hover:bg-[#131926]/70 cursor-pointer transition-colors"
+                    >
                       <td className="px-4 py-3 font-bold text-amber-300">
                         #{index + 1}
                       </td>
@@ -1550,8 +1585,14 @@ export default function AdminDashboard({
                       >
                         {formatPct(t.return_pct)}
                       </td>
-                      <td className="px-4 py-3 text-right text-slate-300">
-                        {t.trade_count}
+                      <td className="px-3 py-3 text-right text-slate-300">
+                        {formatINR(t.traded_volume)}
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-200">
+                        <span className="inline-flex items-center gap-1">
+                          <span>{t.trade_count}</span>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -1816,6 +1857,382 @@ export default function AdminDashboard({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Team Detailed Trading Breakdown (Judges Evaluation) */}
+      {(loadingTeamDetails || selectedTeamDetails) && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          onClick={() => {
+            if (!loadingTeamDetails) setSelectedTeamDetails(null);
+          }}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[90vh] rounded-xl bg-[#0d111a] border border-[#1e2738] flex flex-col overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {loadingTeamDetails || !selectedTeamDetails ? (
+              <div className="p-10 text-center text-xs font-mono text-slate-300">
+                Loading participant trading details...
+              </div>
+            ) : (
+              <>
+                <div className="px-6 py-4 border-b border-[#1e2738] flex items-start justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2.5">
+                      <h3 className="text-base font-bold text-slate-100">
+                        {selectedTeamDetails.team.team_name}
+                      </h3>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                          selectedTeamDetails.team.status === "APPROVED"
+                            ? "bg-emerald-500/15 text-emerald-400"
+                            : selectedTeamDetails.team.status === "PENDING"
+                            ? "bg-amber-500/15 text-amber-300"
+                            : "bg-rose-500/15 text-rose-400"
+                        }`}
+                      >
+                        {selectedTeamDetails.team.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {selectedTeamDetails.team.participant_names} •{" "}
+                      {selectedTeamDetails.team.college} •{" "}
+                      <span className="font-mono">
+                        {selectedTeamDetails.team.username}
+                      </span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTeamDetails(null)}
+                    className="p-1.5 rounded-lg bg-[#131926] border border-[#1e2738] text-slate-400 hover:text-slate-100"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-6 overflow-y-auto space-y-6">
+                  {/* Top Summary Metrics */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3">
+                      <div className="text-[10px] font-mono uppercase text-slate-400">
+                        Net Worth
+                      </div>
+                      <div className="text-sm font-mono font-bold text-cyan-300 mt-1 tabular-nums">
+                        {formatINR(selectedTeamDetails.team.total_net_worth)}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3">
+                      <div className="text-[10px] font-mono uppercase text-slate-400">
+                        Overall Return
+                      </div>
+                      <div
+                        className={`text-sm font-mono font-bold mt-1 tabular-nums ${
+                          selectedTeamDetails.team.return_pct >= 0
+                            ? "text-emerald-400"
+                            : "text-rose-400"
+                        }`}
+                      >
+                        {formatPct(selectedTeamDetails.team.return_pct)}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3">
+                      <div className="text-[10px] font-mono uppercase text-slate-400">
+                        Traded Volume
+                      </div>
+                      <div className="text-sm font-mono font-bold text-slate-100 mt-1 tabular-nums">
+                        {formatINR(selectedTeamDetails.stats.total_traded_volume)}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3">
+                      <div className="text-[10px] font-mono uppercase text-slate-400">
+                        Total Trades
+                      </div>
+                      <div className="text-sm font-mono font-bold text-slate-100 mt-1 tabular-nums">
+                        {selectedTeamDetails.stats.total_trades}{" "}
+                        <span className="text-[10px] text-slate-400 font-normal">
+                          ({selectedTeamDetails.stats.total_shares_traded} sh)
+                        </span>
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3">
+                      <div className="text-[10px] font-mono uppercase text-slate-400">
+                        Realized P&amp;L
+                      </div>
+                      <div
+                        className={`text-sm font-mono font-bold mt-1 tabular-nums ${
+                          selectedTeamDetails.stats.realized_pnl >= 0
+                            ? "text-emerald-400"
+                            : "text-rose-400"
+                        }`}
+                      >
+                        {selectedTeamDetails.stats.realized_pnl >= 0 ? "+" : ""}
+                        {formatINR(selectedTeamDetails.stats.realized_pnl)}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3">
+                      <div className="text-[10px] font-mono uppercase text-slate-400">
+                        Unrealized P&amp;L
+                      </div>
+                      <div
+                        className={`text-sm font-mono font-bold mt-1 tabular-nums ${
+                          selectedTeamDetails.stats.unrealized_pnl >= 0
+                            ? "text-emerald-400"
+                            : "text-rose-400"
+                        }`}
+                      >
+                        {selectedTeamDetails.stats.unrealized_pnl >= 0 ? "+" : ""}
+                        {formatINR(selectedTeamDetails.stats.unrealized_pnl)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Order Type Breakdown */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+                    <div className="rounded-lg bg-[#07090e] border border-emerald-500/20 px-3 py-2 flex items-center justify-between">
+                      <span className="text-emerald-400 font-bold">
+                        BUY ({selectedTeamDetails.stats.buy_count})
+                      </span>
+                      <span className="text-slate-200 tabular-nums">
+                        {formatINR(selectedTeamDetails.stats.buy_volume)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-[#07090e] border border-rose-500/20 px-3 py-2 flex items-center justify-between">
+                      <span className="text-rose-400 font-bold">
+                        SELL ({selectedTeamDetails.stats.sell_count})
+                      </span>
+                      <span className="text-slate-200 tabular-nums">
+                        {formatINR(selectedTeamDetails.stats.sell_volume)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-[#07090e] border border-amber-500/20 px-3 py-2 flex items-center justify-between">
+                      <span className="text-amber-300 font-bold">
+                        SHORT ({selectedTeamDetails.stats.short_count})
+                      </span>
+                      <span className="text-slate-200 tabular-nums">
+                        {formatINR(selectedTeamDetails.stats.short_volume)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-[#07090e] border border-cyan-500/20 px-3 py-2 flex items-center justify-between">
+                      <span className="text-cyan-300 font-bold">
+                        COVER ({selectedTeamDetails.stats.cover_count})
+                      </span>
+                      <span className="text-slate-200 tabular-nums">
+                        {formatINR(selectedTeamDetails.stats.cover_volume)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Per-Stock Activity */}
+                  <div className="rounded-lg border border-[#1e2738] overflow-hidden">
+                    <div className="px-4 py-2.5 bg-[#07090e] border-b border-[#1e2738] text-[11px] font-mono font-bold uppercase text-slate-300">
+                      Per-Stock Trading Breakdown ({selectedTeamDetails.stockBreakdown.length})
+                    </div>
+                    {selectedTeamDetails.stockBreakdown.length === 0 ? (
+                      <div className="p-4 text-xs text-slate-500">
+                        This team has not traded any stocks yet.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs text-left font-mono tabular-nums">
+                          <thead className="bg-[#07090e]/60 text-slate-400 text-[10px] uppercase">
+                            <tr>
+                              <th className="px-4 py-2">Ticker</th>
+                              <th className="px-3 py-2 text-right">Trades</th>
+                              <th className="px-3 py-2 text-right">Shares Traded</th>
+                              <th className="px-3 py-2 text-right">Traded Volume</th>
+                              <th className="px-3 py-2 text-right">Open Qty</th>
+                              <th className="px-3 py-2 text-right">Realized P&amp;L</th>
+                              <th className="px-4 py-2 text-right">Unrealized P&amp;L</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#1e2738]/60">
+                            {selectedTeamDetails.stockBreakdown.map((sb) => (
+                              <tr key={sb.ticker}>
+                                <td className="px-4 py-2 font-bold text-slate-100">
+                                  {sb.ticker}
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-300">
+                                  {sb.trades_count}
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-300">
+                                  {sb.shares_traded}
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-100">
+                                  {formatINR(sb.traded_volume)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-cyan-300">
+                                  {sb.current_qty}
+                                </td>
+                                <td
+                                  className={`px-3 py-2 text-right ${
+                                    sb.realized_pnl >= 0
+                                      ? "text-emerald-400"
+                                      : "text-rose-400"
+                                  }`}
+                                >
+                                  {sb.realized_pnl >= 0 ? "+" : ""}
+                                  {formatINR(sb.realized_pnl)}
+                                </td>
+                                <td
+                                  className={`px-4 py-2 text-right ${
+                                    sb.unrealized_pnl >= 0
+                                      ? "text-emerald-400"
+                                      : "text-rose-400"
+                                  }`}
+                                >
+                                  {sb.unrealized_pnl >= 0 ? "+" : ""}
+                                  {formatINR(sb.unrealized_pnl)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Open Holdings */}
+                  <div className="rounded-lg border border-[#1e2738] overflow-hidden">
+                    <div className="px-4 py-2.5 bg-[#07090e] border-b border-[#1e2738] text-[11px] font-mono font-bold uppercase text-slate-300">
+                      Open Holdings ({selectedTeamDetails.holdings.length})
+                    </div>
+                    {selectedTeamDetails.holdings.length === 0 ? (
+                      <div className="p-4 text-xs text-slate-500">
+                        No open holdings.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs text-left font-mono tabular-nums">
+                          <thead className="bg-[#07090e]/60 text-slate-400 text-[10px] uppercase">
+                            <tr>
+                              <th className="px-4 py-2">Ticker</th>
+                              <th className="px-3 py-2 text-right">Qty</th>
+                              <th className="px-3 py-2 text-right">Avg Price</th>
+                              <th className="px-3 py-2 text-right">LTP</th>
+                              <th className="px-3 py-2 text-right">Market Value</th>
+                              <th className="px-4 py-2 text-right">Unrealized P&amp;L</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#1e2738]/60">
+                            {selectedTeamDetails.holdings.map((h) => (
+                              <tr key={h.id}>
+                                <td className="px-4 py-2 font-bold text-slate-100">
+                                  {h.ticker}{" "}
+                                  {h.quantity < 0 && (
+                                    <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[9px]">
+                                      SHORT
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-200">
+                                  {h.quantity}
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-300">
+                                  {formatINR(h.avg_price)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-100">
+                                  {formatINR(h.current_price)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-200">
+                                  {formatINR(h.market_value)}
+                                </td>
+                                <td
+                                  className={`px-4 py-2 text-right font-semibold ${
+                                    h.unrealized_pnl >= 0
+                                      ? "text-emerald-400"
+                                      : "text-rose-400"
+                                  }`}
+                                >
+                                  {h.unrealized_pnl >= 0 ? "+" : ""}
+                                  {formatINR(h.unrealized_pnl)} ({formatPct(h.unrealized_pnl_pct)})
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Full Order History */}
+                  <div className="rounded-lg border border-[#1e2738] overflow-hidden">
+                    <div className="px-4 py-2.5 bg-[#07090e] border-b border-[#1e2738] text-[11px] font-mono font-bold uppercase text-slate-300">
+                      Executed Orders Ledger ({selectedTeamDetails.orders.length})
+                    </div>
+                    {selectedTeamDetails.orders.length === 0 ? (
+                      <div className="p-4 text-xs text-slate-500">
+                        No executed orders recorded.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                        <table className="w-full text-xs text-left font-mono tabular-nums">
+                          <thead className="bg-[#07090e]/60 text-slate-400 text-[10px] uppercase">
+                            <tr>
+                              <th className="px-4 py-2">Time</th>
+                              <th className="px-3 py-2">Ticker</th>
+                              <th className="px-3 py-2">Side</th>
+                              <th className="px-3 py-2 text-right">Qty</th>
+                              <th className="px-3 py-2 text-right">Price</th>
+                              <th className="px-3 py-2 text-right">Total</th>
+                              <th className="px-4 py-2 text-right">Realized P&amp;L</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#1e2738]/60">
+                            {selectedTeamDetails.orders.map((o) => (
+                              <tr key={o.id}>
+                                <td className="px-4 py-2 text-slate-400">
+                                  {formatTime(o.created_at)}
+                                </td>
+                                <td className="px-3 py-2 font-bold text-slate-100">
+                                  {o.ticker}
+                                </td>
+                                <td className="px-3 py-2">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                      o.side === "BUY" || o.side === "COVER"
+                                        ? "bg-emerald-500/15 text-emerald-400"
+                                        : "bg-rose-500/15 text-rose-400"
+                                    }`}
+                                  >
+                                    {o.side}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-200">
+                                  {o.quantity}
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-300">
+                                  {formatINR(o.price)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-100">
+                                  {formatINR(o.total_value)}
+                                </td>
+                                <td
+                                  className={`px-4 py-2 text-right ${
+                                    o.realized_pnl > 0
+                                      ? "text-emerald-400"
+                                      : o.realized_pnl < 0
+                                      ? "text-rose-400"
+                                      : "text-slate-500"
+                                  }`}
+                                >
+                                  {o.realized_pnl === 0
+                                    ? "—"
+                                    : `${o.realized_pnl > 0 ? "+" : ""}${formatINR(o.realized_pnl)}`}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

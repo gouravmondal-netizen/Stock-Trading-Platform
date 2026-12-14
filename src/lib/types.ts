@@ -114,7 +114,40 @@ export interface AdminTeamRow {
   total_net_worth: number;
   return_pct: number;
   trade_count: number;
+  traded_volume: number;
   created_at: string;
+}
+
+export interface AdminTeamStockActivity {
+  ticker: string;
+  trades_count: number;
+  shares_traded: number;
+  traded_volume: number;
+  current_qty: number;
+  realized_pnl: number;
+  unrealized_pnl: number;
+}
+
+export interface AdminTeamDetails {
+  team: AdminTeamRow;
+  stats: {
+    total_trades: number;
+    total_traded_volume: number;
+    total_shares_traded: number;
+    buy_count: number;
+    sell_count: number;
+    short_count: number;
+    cover_count: number;
+    buy_volume: number;
+    sell_volume: number;
+    short_volume: number;
+    cover_volume: number;
+    realized_pnl: number;
+    unrealized_pnl: number;
+  };
+  stockBreakdown: AdminTeamStockActivity[];
+  holdings: HoldingWithStock[];
+  orders: OrderRecord[];
 }
 
 export interface PriceShockRecord {

@@ -410,23 +410,29 @@ export default function TerminalClient({
         </div>
         <div className="flex-1 overflow-hidden whitespace-nowrap">
           <div className="inline-flex animate-marquee gap-10 text-xs font-mono text-slate-300 pl-4">
-            {[...news, ...news].slice(0, 12).map((item, i) => (
-              <span key={`${item.id}-${i}`} className="inline-flex items-center gap-2">
-                <span
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                    item.sentiment === "BULLISH"
-                      ? "bg-emerald-500/15 text-emerald-400"
-                      : item.sentiment === "BEARISH"
-                      ? "bg-rose-500/15 text-rose-400"
-                      : "bg-slate-700/50 text-slate-300"
-                  }`}
-                >
-                  {item.sentiment}
-                </span>
-                <span className="text-slate-100 font-semibold">{item.title}</span>
-                {item.body && <span className="text-slate-400">— {item.body}</span>}
+            {news.length === 0 ? (
+              <span className="text-slate-500">
+                MARKET RUSH LIVE WIRE • AWAITING NEWS FLASHES FROM ADMIN DESK
               </span>
-            ))}
+            ) : (
+              [...news, ...news].slice(0, 12).map((item, i) => (
+                <span key={`${item.id}-${i}`} className="inline-flex items-center gap-2">
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      item.sentiment === "BULLISH"
+                        ? "bg-emerald-500/15 text-emerald-400"
+                        : item.sentiment === "BEARISH"
+                        ? "bg-rose-500/15 text-rose-400"
+                        : "bg-slate-700/50 text-slate-300"
+                    }`}
+                  >
+                    {item.sentiment}
+                  </span>
+                  <span className="text-slate-100 font-semibold">{item.title}</span>
+                  {item.body && <span className="text-slate-400">— {item.body}</span>}
+                </span>
+              ))
+            )}
           </div>
         </div>
       </div>
@@ -1095,7 +1101,12 @@ export default function TerminalClient({
             </div>
 
             <div className="divide-y divide-[#1e2738]/60 overflow-y-auto max-h-[340px]">
-              {news.map((item) => (
+              {news.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">
+                  No active news flashes.
+                </div>
+              ) : (
+                news.map((item) => (
                 <div key={item.id} className="p-3.5">
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span
@@ -1121,8 +1132,9 @@ export default function TerminalClient({
                       {item.body}
                     </p>
                   )}
-                </div>
-              ))}
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </aside>

@@ -361,6 +361,24 @@ export default function AdminDashboard({
     }
   }
 
+  async function handleResetNews() {
+    if (!confirm("Clear all published news flashes from all terminals?")) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/news", { method: "DELETE" });
+      if (!res.ok) {
+        fail("Failed to reset news feed.");
+        return;
+      }
+      await refreshOverview();
+      notify("All news flashes cleared.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleMarketUtility(action: "MANUAL_TICK" | "RESET_PRICES") {
     if (
       action === "RESET_PRICES" &&
@@ -1394,38 +1412,53 @@ export default function AdminDashboard({
 
               {/* Recent Broadcasts */}
               <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] p-4">
-                <h3 className="text-xs font-mono font-bold uppercase text-slate-300 mb-3 flex items-center gap-1.5">
-                  <Newspaper className="w-3.5 h-3.5 text-cyan-400" />
-                  Published News Feed
-                </h3>
-                <div className="space-y-2.5 max-h-64 overflow-y-auto">
-                  {news.map((n) => (
-                    <div
-                      key={n.id}
-                      className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3"
-                    >
-                      <div className="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
-                        <span>
-                          {n.sentiment}{" "}
-                          {n.target_type !== "NONE"
-                            ? `• ${n.target_type} (${n.target_value || "ALL"}) ${
-                                n.shock_pct > 0 ? "+" : ""
-                              }${n.shock_pct}%`
-                            : ""}
-                        </span>
-                        <span>{formatTime(n.created_at)}</span>
-                      </div>
-                      <div className="text-xs font-semibold text-slate-100">
-                        {n.title}
-                      </div>
-                      {n.body && (
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          {n.body}
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <h3 className="text-xs font-mono font-bold uppercase text-slate-300 flex items-center gap-1.5">
+                    <Newspaper className="w-3.5 h-3.5 text-cyan-400" />
+                    Published News Feed ({news.length})
+                  </h3>
+                  <button
+                    type="button"
+                    disabled={busy || news.length === 0}
+                    onClick={handleResetNews}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 disabled:opacity-40 text-[11px] font-mono text-rose-300"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    Reset News
+                  </button>
                 </div>
+                {news.length === 0 ? (
+                  <p className="text-xs text-slate-500">No published news flashes.</p>
+                ) : (
+                  <div className="space-y-2.5 max-h-64 overflow-y-auto">
+                    {news.map((n) => (
+                      <div
+                        key={n.id}
+                        className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3"
+                      >
+                        <div className="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
+                          <span>
+                            {n.sentiment}{" "}
+                            {n.target_type !== "NONE"
+                              ? `• ${n.target_type} (${n.target_value || "ALL"}) ${
+                                  n.shock_pct > 0 ? "+" : ""
+                                }${n.shock_pct}%`
+                              : ""}
+                          </span>
+                          <span>{formatTime(n.created_at)}</span>
+                        </div>
+                        <div className="text-xs font-semibold text-slate-100">
+                          {n.title}
+                        </div>
+                        {n.body && (
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            {n.body}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>

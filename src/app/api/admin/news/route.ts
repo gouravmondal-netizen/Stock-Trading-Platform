@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
-import { withTransaction } from "@/lib/db";
+import { getPool, withTransaction } from "@/lib/db";
 import { invalidateMarketCache } from "@/lib/market-engine";
 import type { NewsSentiment, ShockTargetType } from "@/lib/types";
 
@@ -103,6 +103,25 @@ export async function POST(request: Request) {
     console.error("Publish news error:", error);
     return NextResponse.json(
       { error: "Failed to publish market news flash." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  if (!(await isAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const pool = getPool();
+    await pool.query("DELETE FROM news_flashes");
+    invalidateMarketCache();
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Reset news error:", error);
+    return NextResponse.json(
+      { error: "Failed to reset news flashes." },
       { status: 500 }
     );
   }

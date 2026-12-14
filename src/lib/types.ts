@@ -18,6 +18,8 @@ export interface SystemSettings {
   crash_alert_id: string | null;
   crash_alert_message: string;
   crash_alert_until: string | null;
+  round_ends_at: string | null;
+  round_auto_end: boolean;
   last_tick_at: string;
   updated_at: string;
 }

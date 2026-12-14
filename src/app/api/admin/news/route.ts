@@ -89,7 +89,7 @@ function parseAndValidateNewsItem(
     shockPct < 0 &&
     Number.isFinite(rawBuzzerDelay) &&
     rawBuzzerDelay > 0
-      ? Math.min(30, Math.max(3, Math.round(rawBuzzerDelay)))
+      ? Math.min(120, Math.max(1, Math.round(rawBuzzerDelay)))
       : 0;
 
   return {

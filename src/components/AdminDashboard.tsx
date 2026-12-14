@@ -30,7 +30,7 @@ import {
   Zap,
 } from "lucide-react";
 import { playCrashBuzzer } from "@/lib/crash-buzzer";
-import { formatINR, formatPct, formatTime } from "@/lib/format";
+import { formatCountdown, formatINR, formatPct, formatTime } from "@/lib/format";
 import type {
   AdminTeamDetails,
   AdminTeamRow,
@@ -165,6 +165,9 @@ export default function AdminDashboard({
     duration_seconds: "15",
     publish_news: true,
   });
+  const [customCloseMinutes, setCustomCloseMinutes] = useState("10");
+  const [customRoundMinutes, setCustomRoundMinutes] = useState("30");
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const notify = (msg: string) => {
     setBannerMsg(msg);
@@ -200,6 +203,28 @@ export default function AdminDashboard({
     const timer = setInterval(refreshOverview, 3000);
     return () => clearInterval(timer);
   }, [refreshOverview]);
+
+  useEffect(() => {
+    const roundTarget = settings.round_ends_at
+      ? new Date(settings.round_ends_at).getTime()
+      : 0;
+    const regTarget = settings.registration_closes_at
+      ? new Date(settings.registration_closes_at).getTime()
+      : 0;
+    const maxTarget = Math.max(
+      Number.isFinite(roundTarget) ? roundTarget : 0,
+      Number.isFinite(regTarget) ? regTarget : 0
+    );
+    if (maxTarget <= Date.now()) return;
+
+    setNowMs(Date.now());
+    const t = setInterval(() => {
+      const curr = Date.now();
+      setNowMs(curr);
+      if (curr >= maxTarget + 1000) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [settings.round_ends_at, settings.registration_closes_at]);
 
   async function patchSettings(payload: Record<string, unknown>, message: string) {
     setBusy(true);
@@ -827,27 +852,46 @@ export default function AdminDashboard({
         </div>
 
         {Number(draft.shock_pct) < 0 && (
-          <div className="pt-2 border-t border-[#1e2738]">
-            <label className="block text-[11px] font-mono text-rose-300 mb-1 flex items-center gap-1.5">
+          <div className="pt-2 border-t border-[#1e2738] space-y-2">
+            <label className="block text-[11px] font-mono text-rose-300 flex items-center gap-1.5">
               <Volume2 className="w-3.5 h-3.5" />
-              Pre-Crash Warning Buzzer (Before Drop)
+              Pre-Crash Warning Buzzer Timer (Seconds Before Drop)
             </label>
-            <select
-              value={draft.buzzer_delay_seconds}
-              onChange={(e) =>
-                updateDraft((p) => ({
-                  ...p,
-                  buzzer_delay_seconds: e.target.value,
-                }))
-              }
-              className="w-full rounded bg-[#0d111a] border border-rose-500/30 px-3 py-2 text-xs font-mono text-slate-100"
-            >
-              <option value="0">Off (Drop starts immediately)</option>
-              <option value="5">Sound Buzzer — 5s countdown before drop</option>
-              <option value="8">Sound Buzzer — 8s countdown before drop</option>
-              <option value="12">Sound Buzzer — 12s countdown before drop</option>
-              <option value="15">Sound Buzzer — 15s countdown before drop</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="number"
+                min={0}
+                max={120}
+                value={draft.buzzer_delay_seconds}
+                onChange={(e) =>
+                  updateDraft((p) => ({
+                    ...p,
+                    buzzer_delay_seconds: e.target.value,
+                  }))
+                }
+                placeholder="0 = Off"
+                className="w-24 rounded bg-[#0d111a] border border-rose-500/30 px-2.5 py-1.5 text-xs font-mono text-slate-100"
+              />
+              {[0, 5, 8, 15, 30].map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() =>
+                    updateDraft((p) => ({
+                      ...p,
+                      buzzer_delay_seconds: String(sec),
+                    }))
+                  }
+                  className={`px-2 py-1 rounded text-[11px] font-mono border ${
+                    Number(draft.buzzer_delay_seconds) === sec
+                      ? "bg-rose-500/20 text-rose-200 border-rose-400"
+                      : "bg-[#0d111a] text-slate-400 border-[#1e2738] hover:text-slate-200"
+                  }`}
+                >
+                  {sec === 0 ? "Off" : `${sec}s`}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -1055,19 +1099,31 @@ export default function AdminDashboard({
                   <Clock className="w-3.5 h-3.5 text-amber-400" />
                   Auto-Close Countdown Timer
                 </h2>
-                <div className="text-xs font-mono text-slate-300 mb-3">
+                <div className="text-xs font-mono text-slate-300 mb-3 flex flex-wrap items-center justify-between gap-2">
                   {settings.registration_closes_at ? (
-                    <span>
-                      Closes at:{" "}
-                      <strong className="text-amber-300">
-                        {new Date(settings.registration_closes_at).toLocaleString()}
-                      </strong>
-                    </span>
+                    <>
+                      <span>
+                        Closes at:{" "}
+                        <strong className="text-amber-300">
+                          {new Date(settings.registration_closes_at).toLocaleString()}
+                        </strong>
+                      </span>
+                      {new Date(settings.registration_closes_at).getTime() > nowMs && (
+                        <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold tabular-nums">
+                          {formatCountdown(
+                            Math.ceil(
+                              (new Date(settings.registration_closes_at).getTime() - nowMs) /
+                                1000
+                            )
+                          )}
+                        </span>
+                      )}
+                    </>
                   ) : (
                     <span className="text-slate-500">No countdown timer active</span>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 mb-2.5">
                   {[5, 15, 30, 60].map((mins) => (
                     <button
                       key={mins}
@@ -1080,7 +1136,7 @@ export default function AdminDashboard({
                       }
                       className="px-3 py-1.5 rounded-lg bg-[#131926] border border-[#1e2738] hover:border-amber-400 text-xs font-mono text-slate-200"
                     >
-                      +{mins}m
+                      {mins}m
                     </button>
                   ))}
                   <button
@@ -1094,6 +1150,35 @@ export default function AdminDashboard({
                     className="px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs font-mono text-rose-300"
                   >
                     Clear Timer
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={customCloseMinutes}
+                    onChange={(e) => setCustomCloseMinutes(e.target.value)}
+                    placeholder="Custom mins"
+                    className="w-28 rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-1.5 text-xs font-mono text-slate-100"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      const mins = Number(customCloseMinutes);
+                      if (!Number.isFinite(mins) || mins <= 0) {
+                        fail("Enter a valid positive number of minutes.");
+                        return;
+                      }
+                      patchSettings(
+                        { close_in_minutes: mins },
+                        `Registration will auto-close in ${mins} minute(s).`
+                      );
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono font-bold text-xs"
+                  >
+                    Set Custom Timer
                   </button>
                 </div>
               </div>
@@ -1398,6 +1483,123 @@ export default function AdminDashboard({
                     Reset Prices to Initial
                   </button>
                 </div>
+
+                {/* Trading Round Countdown Timer */}
+                <div className="mt-4 pt-4 border-t border-[#1e2738]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <div className="text-xs font-mono uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                      Round Countdown Timer
+                    </div>
+                    {settings.round_ends_at &&
+                    new Date(settings.round_ends_at).getTime() > nowMs ? (
+                      <span className="px-2.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/40 text-xs font-mono font-bold text-cyan-300 tabular-nums">
+                        ENDS IN{" "}
+                        {formatCountdown(
+                          Math.ceil(
+                            (new Date(settings.round_ends_at).getTime() - nowMs) /
+                              1000
+                          )
+                        )}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-mono text-slate-500">
+                        No round timer active
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={customRoundMinutes}
+                      onChange={(e) => setCustomRoundMinutes(e.target.value)}
+                      placeholder="Mins"
+                      className="w-24 rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-1.5 text-xs font-mono text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        const mins = Number(customRoundMinutes);
+                        if (!Number.isFinite(mins) || mins <= 0) {
+                          fail("Enter a valid positive number of minutes.");
+                          return;
+                        }
+                        patchSettings(
+                          { round_minutes: mins },
+                          `Round timer set to ${mins} minute(s).`
+                        );
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono font-bold text-xs"
+                    >
+                      Set Round Timer
+                    </button>
+                    {[15, 30, 45, 60].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          patchSettings(
+                            { round_minutes: mins },
+                            `Round timer set to ${mins} minutes.`
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-lg bg-[#131926] border border-[#1e2738] hover:border-cyan-400 text-xs font-mono text-slate-200"
+                      >
+                        {mins}m
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        patchSettings(
+                          { add_round_minutes: 5 },
+                          "Added +5 minutes to the round timer."
+                        )
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 hover:border-emerald-400 text-xs font-mono text-emerald-300"
+                    >
+                      +5m Add
+                    </button>
+                    {settings.round_ends_at && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          patchSettings(
+                            { round_ends_at: null },
+                            "Round countdown timer cleared."
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs font-mono text-rose-300"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.round_auto_end}
+                      onChange={(e) =>
+                        patchSettings(
+                          { round_auto_end: e.target.checked },
+                          `Auto-end market on timer expiry ${
+                            e.target.checked ? "ENABLED" : "DISABLED"
+                          }.`
+                        )
+                      }
+                      className="accent-cyan-400"
+                    />
+                    <span>Automatically set Market to ENDED when timer reaches 00:00</span>
+                  </label>
+                </div>
               </div>
 
               {/* Create Stock Form */}
@@ -1557,24 +1759,44 @@ export default function AdminDashboard({
 
                 <div className="md:col-span-2">
                   <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                    Buzzer Lead-In
+                    Buzzer Timer (sec)
                   </label>
-                  <select
-                    value={crashBuzzerDraft.warning_seconds}
-                    onChange={(e) =>
-                      setCrashBuzzerDraft((p) => ({
-                        ...p,
-                        warning_seconds: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
-                  >
-                    <option value="5">5 seconds</option>
-                    <option value="8">8 seconds</option>
-                    <option value="10">10 seconds</option>
-                    <option value="15">15 seconds</option>
-                    <option value="20">20 seconds</option>
-                  </select>
+                  <div className="space-y-1.5">
+                    <input
+                      type="number"
+                      min={2}
+                      max={120}
+                      value={crashBuzzerDraft.warning_seconds}
+                      onChange={(e) =>
+                        setCrashBuzzerDraft((p) => ({
+                          ...p,
+                          warning_seconds: e.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                    />
+                    <div className="flex flex-wrap gap-1">
+                      {[5, 8, 15, 30].map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          onClick={() =>
+                            setCrashBuzzerDraft((p) => ({
+                              ...p,
+                              warning_seconds: String(sec),
+                            }))
+                          }
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                            Number(crashBuzzerDraft.warning_seconds) === sec
+                              ? "bg-rose-500/20 text-rose-200 border-rose-400"
+                              : "bg-[#07090e] text-slate-400 border-[#1e2738]"
+                          }`}
+                        >
+                          {sec}s
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
                 <div className="md:col-span-3">

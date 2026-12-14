@@ -43,8 +43,8 @@ export async function POST(request: Request) {
     if (action === "TRIGGER_CRASH_BUZZER") {
       const rawWarningSec = Number(body.warning_seconds ?? 8);
       const warningSeconds = Math.min(
-        30,
-        Math.max(3, Math.round(Number.isFinite(rawWarningSec) ? rawWarningSec : 8))
+        120,
+        Math.max(2, Math.round(Number.isFinite(rawWarningSec) ? rawWarningSec : 8))
       );
       const alertMessage =
         String(body.message ?? "").trim() ||

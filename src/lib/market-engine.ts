@@ -56,6 +56,8 @@ interface SettingsRow {
   crash_alert_id: string | null;
   crash_alert_message: string;
   crash_alert_until: Date | null;
+  round_ends_at: Date | null;
+  round_auto_end: boolean;
   last_tick_at: Date;
   updated_at: Date;
 }
@@ -78,6 +80,8 @@ function mapSettings(row: SettingsRow): SystemSettings {
     crash_alert_until: row.crash_alert_until
       ? row.crash_alert_until.toISOString()
       : null,
+    round_ends_at: row.round_ends_at ? row.round_ends_at.toISOString() : null,
+    round_auto_end: row.round_auto_end ?? true,
     last_tick_at: row.last_tick_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
@@ -85,14 +89,30 @@ function mapSettings(row: SettingsRow): SystemSettings {
 
 export async function getSystemSettings(): Promise<SystemSettings> {
   const pool = getPool();
-  // Enforce auto-close countdown server-side in a single round-trip when expired
+  // Enforce registration auto-close and trading round auto-end server-side
   const updated = await pool.query<SettingsRow>(
     `UPDATE system_settings
-     SET registration_state = 'CLOSED', updated_at = NOW()
+     SET registration_state = CASE
+           WHEN registration_state <> 'CLOSED'
+             AND registration_closes_at IS NOT NULL
+             AND registration_closes_at <= NOW()
+           THEN 'CLOSED'
+           ELSE registration_state
+         END,
+         market_state = CASE
+           WHEN market_state = 'ACTIVE'
+             AND round_auto_end = TRUE
+             AND round_ends_at IS NOT NULL
+             AND round_ends_at <= NOW()
+           THEN 'ENDED'
+           ELSE market_state
+         END,
+         updated_at = NOW()
      WHERE id = 1
-       AND registration_state <> 'CLOSED'
-       AND registration_closes_at IS NOT NULL
-       AND registration_closes_at <= NOW()
+       AND (
+         (registration_state <> 'CLOSED' AND registration_closes_at IS NOT NULL AND registration_closes_at <= NOW())
+         OR (market_state = 'ACTIVE' AND round_auto_end = TRUE AND round_ends_at IS NOT NULL AND round_ends_at <= NOW())
+       )
      RETURNING *`
   );
   if (updated.rows.length > 0) {
@@ -280,14 +300,30 @@ export async function runMarketTickIfNeeded(force = false): Promise<boolean> {
       return false;
     }
 
-    // Check auto-close registration countdown
+    // Check auto-close registration and auto-end trading round timers
     await client.query(
       `UPDATE system_settings
-       SET registration_state = 'CLOSED', updated_at = NOW()
+       SET registration_state = CASE
+             WHEN registration_state <> 'CLOSED'
+               AND registration_closes_at IS NOT NULL
+               AND registration_closes_at <= NOW()
+             THEN 'CLOSED'
+             ELSE registration_state
+           END,
+           market_state = CASE
+             WHEN market_state = 'ACTIVE'
+               AND round_auto_end = TRUE
+               AND round_ends_at IS NOT NULL
+               AND round_ends_at <= NOW()
+             THEN 'ENDED'
+             ELSE market_state
+           END,
+           updated_at = NOW()
        WHERE id = 1
-         AND registration_state <> 'CLOSED'
-         AND registration_closes_at IS NOT NULL
-         AND registration_closes_at <= NOW()`
+         AND (
+           (registration_state <> 'CLOSED' AND registration_closes_at IS NOT NULL AND registration_closes_at <= NOW())
+           OR (market_state = 'ACTIVE' AND round_auto_end = TRUE AND round_ends_at IS NOT NULL AND round_ends_at <= NOW())
+         )`
     );
 
     const settingsRes = await client.query<{

@@ -48,21 +48,33 @@ export async function POST(request: Request) {
         buy_enabled: boolean;
         sell_enabled: boolean;
         short_selling_enabled: boolean;
+        round_ends_at: Date | null;
+        round_auto_end: boolean;
       }>(
-        "SELECT market_state, buy_enabled, sell_enabled, short_selling_enabled FROM system_settings WHERE id = 1 FOR SHARE"
+        `SELECT market_state, buy_enabled, sell_enabled, short_selling_enabled, round_ends_at, round_auto_end
+         FROM system_settings WHERE id = 1 FOR SHARE`
       );
       if (settingsRes.rows.length === 0) {
         throw new TradeValidationError("Market settings unavailable.", 500);
       }
       const settings = settingsRes.rows[0];
-      if (settings.market_state !== "ACTIVE") {
+      const roundExpired =
+        settings.market_state === "ACTIVE" &&
+        settings.round_auto_end &&
+        settings.round_ends_at !== null &&
+        settings.round_ends_at.getTime() <= Date.now();
+      const effectiveMarketState: MarketState = roundExpired
+        ? "ENDED"
+        : settings.market_state;
+
+      if (effectiveMarketState !== "ACTIVE") {
         const stateMsg: Record<MarketState, string> = {
           WAITING: "Market has not opened yet. Please wait for the Admin opening bell.",
           ACTIVE: "",
           PAUSED: "Market trading is currently PAUSED by the Admin.",
           ENDED: "Trading session has ENDED. All terminals are locked.",
         };
-        throw new TradeValidationError(stateMsg[settings.market_state], 403);
+        throw new TradeValidationError(stateMsg[effectiveMarketState], 403);
       }
 
       if (requestedAction === "BUY" && !settings.buy_enabled) {

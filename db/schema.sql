@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS system_settings (
   crash_alert_id UUID NULL,
   crash_alert_message TEXT NOT NULL DEFAULT '',
   crash_alert_until TIMESTAMPTZ NULL,
+  round_ends_at TIMESTAMPTZ NULL,
+  round_auto_end BOOLEAN NOT NULL DEFAULT TRUE,
   last_tick_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

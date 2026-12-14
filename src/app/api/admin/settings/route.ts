@@ -96,6 +96,44 @@ export async function PATCH(request: Request) {
       values.push(Boolean(body.short_selling_enabled));
     }
 
+    if (body.round_auto_end !== undefined) {
+      updates.push(`round_auto_end = $${idx++}`);
+      values.push(Boolean(body.round_auto_end));
+    }
+
+    if (body.add_round_minutes !== undefined) {
+      const addMins = Number(body.add_round_minutes);
+      if (!Number.isFinite(addMins) || addMins <= 0 || addMins > 1440) {
+        return NextResponse.json({ error: "Invalid add_round_minutes value." }, { status: 400 });
+      }
+      updates.push(
+        `round_ends_at = GREATEST(COALESCE(round_ends_at, NOW()), NOW()) + ($${idx++} * INTERVAL '1 minute')`
+      );
+      values.push(addMins);
+    } else if (body.round_minutes !== undefined) {
+      const mins = Number(body.round_minutes);
+      if (Number.isFinite(mins) && mins > 0) {
+        if (mins > 1440) {
+          return NextResponse.json({ error: "Round timer cannot exceed 1440 minutes." }, { status: 400 });
+        }
+        updates.push(`round_ends_at = $${idx++}`);
+        values.push(new Date(Date.now() + mins * 60_000));
+      } else {
+        updates.push(`round_ends_at = NULL`);
+      }
+    } else if (body.round_ends_at !== undefined) {
+      if (body.round_ends_at === null || body.round_ends_at === "") {
+        updates.push(`round_ends_at = NULL`);
+      } else {
+        const dt = new Date(body.round_ends_at);
+        if (Number.isNaN(dt.getTime())) {
+          return NextResponse.json({ error: "Invalid round_ends_at date." }, { status: 400 });
+        }
+        updates.push(`round_ends_at = $${idx++}`);
+        values.push(dt);
+      }
+    }
+
     if (updates.length === 0) {
       return NextResponse.json({ error: "No valid fields to update." }, { status: 400 });
     }

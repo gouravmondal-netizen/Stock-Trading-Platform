@@ -8,6 +8,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Bell,
+  Clock,
   Lock,
   LogOut,
   Newspaper,
@@ -21,7 +22,7 @@ import {
 } from "lucide-react";
 import StockChart from "./StockChart";
 import { playCrashBuzzer, unlockCrashBuzzerAudio } from "@/lib/crash-buzzer";
-import { formatINR, formatPct, formatTime } from "@/lib/format";
+import { formatCountdown, formatINR, formatPct, formatTime } from "@/lib/format";
 import { buildPortfolioView } from "@/lib/trade-math";
 import type {
   NewsFlash,
@@ -165,23 +166,40 @@ export default function TerminalClient({
       ? Math.ceil((crashUntilMs - nowMs) / 1000)
       : 0;
 
-  // Live 500ms ticker while a crash buzzer countdown is active
+  const roundEndsAtMs = settings.round_ends_at
+    ? new Date(settings.round_ends_at).getTime()
+    : 0;
+  const roundRemainingSec =
+    settings.round_ends_at && roundEndsAtMs > nowMs
+      ? Math.ceil((roundEndsAtMs - nowMs) / 1000)
+      : 0;
+
+  // Live ticker while either crash buzzer or trading round countdown is active
   useEffect(() => {
-    if (!settings.crash_alert_id || !settings.crash_alert_until) return;
-    const until = new Date(settings.crash_alert_until).getTime();
-    if (!Number.isFinite(until) || until <= Date.now()) return;
+    const crashTarget =
+      settings.crash_alert_id && settings.crash_alert_until
+        ? new Date(settings.crash_alert_until).getTime()
+        : 0;
+    const roundTarget = settings.round_ends_at
+      ? new Date(settings.round_ends_at).getTime()
+      : 0;
+    const maxTarget = Math.max(
+      Number.isFinite(crashTarget) ? crashTarget : 0,
+      Number.isFinite(roundTarget) ? roundTarget : 0
+    );
+    if (maxTarget <= Date.now()) return;
 
     setNowMs(Date.now());
     const timer = setInterval(() => {
       const current = Date.now();
       setNowMs(current);
-      if (current >= until + 500) {
+      if (current >= maxTarget + 1000) {
         clearInterval(timer);
       }
     }, 500);
 
     return () => clearInterval(timer);
-  }, [settings.crash_alert_id, settings.crash_alert_until]);
+  }, [settings.crash_alert_id, settings.crash_alert_until, settings.round_ends_at]);
 
   const refreshPortfolio = useCallback(async () => {
     try {
@@ -582,7 +600,7 @@ export default function TerminalClient({
                 <TrendingUp className="w-5 h-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-bold text-sm text-slate-100 tracking-wide">
                     {user.team_name}
                   </span>
@@ -599,6 +617,20 @@ export default function TerminalClient({
                   >
                     {settings.market_state}
                   </span>
+                  {roundRemainingSec > 0 && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold border tabular-nums ${
+                        roundRemainingSec <= 60
+                          ? "bg-rose-500/20 text-rose-300 border-rose-500/40 animate-pulse"
+                          : roundRemainingSec <= 180
+                          ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                          : "bg-cyan-500/15 text-cyan-300 border-cyan-500/30"
+                      }`}
+                    >
+                      <Clock className="w-3 h-3" />
+                      {formatCountdown(roundRemainingSec)}
+                    </span>
+                  )}
                 </div>
                 <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
                   <span className="inline-flex items-center gap-1 font-mono">

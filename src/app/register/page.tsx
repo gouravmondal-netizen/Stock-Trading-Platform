@@ -102,6 +102,10 @@ export default function RegisterPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (isClosed) return;
+    if (password.length < 5 || password.length > 12) {
+      setError("Password must be between 5 and 12 characters.");
+      return;
+    }
     setSubmitting(true);
     setError(null);
 
@@ -326,10 +330,11 @@ export default function RegisterPage() {
                   <input
                     type="password"
                     required
-                    minLength={6}
+                    minLength={5}
+                    maxLength={12}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min 6 characters"
+                    placeholder="5–12 characters"
                     className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                   />
                 </div>

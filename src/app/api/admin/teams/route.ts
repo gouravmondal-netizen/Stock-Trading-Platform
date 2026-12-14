@@ -19,9 +19,9 @@ export async function POST(request: Request) {
     const username = String(body.username ?? "").trim();
     const password = String(body.password ?? "");
 
-    if (!teamName || !participantNames || !college || !username || password.length < 6) {
+    if (!teamName || !participantNames || !college || !username || password.length < 5 || password.length > 12) {
       return NextResponse.json(
-        { error: "All fields are required and password must be at least 6 characters." },
+        { error: "All fields are required and password must be between 5 and 12 characters." },
         { status: 400 }
       );
     }

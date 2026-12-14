@@ -358,6 +358,10 @@ export default function TerminalClient({
         : "Trading round has ENDED. Terminal is locked."
       : selectedStock?.is_frozen
       ? `${selectedStock.ticker} is halted (Circuit Breaker active).`
+      : orderAction === "BUY" && !settings.buy_enabled
+      ? "Buying is currently disabled by the Admin."
+      : orderAction === "SELL" && !settings.sell_enabled
+      ? "Selling is currently disabled by the Admin."
       : null;
 
   return (
@@ -799,7 +803,9 @@ export default function TerminalClient({
                               disabled={
                                 submittingOrder ||
                                 settings.market_state !== "ACTIVE" ||
-                                h.is_frozen
+                                h.is_frozen ||
+                                (h.quantity > 0 && !settings.sell_enabled) ||
+                                (h.quantity < 0 && !settings.buy_enabled)
                               }
                               onClick={() => handleQuickClose(h.stock_id, h.quantity)}
                               className="px-2.5 py-1 rounded bg-[#131926] hover:bg-slate-700 border border-[#1e2738] disabled:opacity-40 text-[10px] text-slate-200"
@@ -904,9 +910,9 @@ export default function TerminalClient({
                   orderAction === "BUY"
                     ? "bg-emerald-500 text-slate-950"
                     : "text-slate-400 hover:text-slate-200"
-                }`}
+                } ${!settings.buy_enabled ? "opacity-50" : ""}`}
               >
-                BUY
+                {settings.buy_enabled ? "BUY" : "BUY (OFF)"}
               </button>
               <button
                 type="button"
@@ -918,9 +924,11 @@ export default function TerminalClient({
                   orderAction === "SELL"
                     ? "bg-rose-500 text-white"
                     : "text-slate-400 hover:text-slate-200"
-                }`}
+                } ${!settings.sell_enabled ? "opacity-50" : ""}`}
               >
-                {allowShort && (!selectedHolding || selectedHolding.quantity <= 0)
+                {!settings.sell_enabled
+                  ? "SELL (OFF)"
+                  : allowShort && (!selectedHolding || selectedHolding.quantity <= 0)
                   ? "SHORT SELL"
                   : "SELL"}
               </button>

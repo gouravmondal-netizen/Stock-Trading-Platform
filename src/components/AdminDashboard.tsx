@@ -900,6 +900,36 @@ export default function AdminDashboard({
                   <label className="inline-flex items-center gap-2 rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs cursor-pointer">
                     <input
                       type="checkbox"
+                      checked={settings.buy_enabled}
+                      onChange={(e) =>
+                        patchSettings(
+                          { buy_enabled: e.target.checked },
+                          `Buying ${e.target.checked ? "ENABLED" : "DISABLED"}.`
+                        )
+                      }
+                      className="accent-emerald-500"
+                    />
+                    <span>Allow Buying</span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.sell_enabled}
+                      onChange={(e) =>
+                        patchSettings(
+                          { sell_enabled: e.target.checked },
+                          `Selling ${e.target.checked ? "ENABLED" : "DISABLED"}.`
+                        )
+                      }
+                      className="accent-rose-500"
+                    />
+                    <span>Allow Selling</span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
                       checked={settings.short_selling_enabled}
                       onChange={(e) =>
                         patchSettings(
@@ -1553,8 +1583,9 @@ export default function AdminDashboard({
               <input
                 type="password"
                 required
-                minLength={6}
-                placeholder="Password (min 6 chars)"
+                minLength={5}
+                maxLength={12}
+                placeholder="Password (5–12 chars)"
                 value={newTeam.password}
                 onChange={(e) =>
                   setNewTeam((p) => ({ ...p, password: e.target.value }))
@@ -1643,8 +1674,9 @@ export default function AdminDashboard({
             </h3>
             <input
               type="password"
-              minLength={6}
-              placeholder="New password (min 6 chars)"
+              minLength={5}
+              maxLength={12}
+              placeholder="New password (5–12 chars)"
               value={pwEditValue}
               onChange={(e) => setPwEditValue(e.target.value)}
               className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-sm text-slate-100 mb-4"
@@ -1657,7 +1689,7 @@ export default function AdminDashboard({
                 Cancel
               </button>
               <button
-                disabled={busy || pwEditValue.length < 6}
+                disabled={busy || pwEditValue.length < 5 || pwEditValue.length > 12}
                 onClick={async () => {
                   await handleTeamAction(
                     pwModalTeam.id,

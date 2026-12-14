@@ -12,6 +12,8 @@ export interface SystemSettings {
   default_starting_capital: number;
   market_state: MarketState;
   random_walk_enabled: boolean;
+  buy_enabled: boolean;
+  sell_enabled: boolean;
   short_selling_enabled: boolean;
   last_tick_at: string;
   updated_at: string;

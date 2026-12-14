@@ -46,6 +46,8 @@ async function main() {
         default_starting_capital,
         market_state,
         random_walk_enabled,
+        buy_enabled,
+        sell_enabled,
         short_selling_enabled
       )
       VALUES (
@@ -54,6 +56,8 @@ async function main() {
         'Registration window is currently closed. Please wait for the fest coordinators to open signups.',
         1000000.00,
         'WAITING',
+        TRUE,
+        TRUE,
         TRUE,
         TRUE
       )

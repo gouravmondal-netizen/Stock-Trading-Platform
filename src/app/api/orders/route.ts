@@ -36,9 +36,11 @@ export async function POST(request: Request) {
       // 1. Check market state inside transaction
       const settingsRes = await client.query<{
         market_state: MarketState;
+        buy_enabled: boolean;
+        sell_enabled: boolean;
         short_selling_enabled: boolean;
       }>(
-        "SELECT market_state, short_selling_enabled FROM system_settings WHERE id = 1 FOR SHARE"
+        "SELECT market_state, buy_enabled, sell_enabled, short_selling_enabled FROM system_settings WHERE id = 1 FOR SHARE"
       );
       if (settingsRes.rows.length === 0) {
         throw new TradeValidationError("Market settings unavailable.", 500);
@@ -52,6 +54,19 @@ export async function POST(request: Request) {
           ENDED: "Trading session has ENDED. All terminals are locked.",
         };
         throw new TradeValidationError(stateMsg[settings.market_state], 403);
+      }
+
+      if (action === "BUY" && !settings.buy_enabled) {
+        throw new TradeValidationError(
+          "Buying is currently disabled by the Admin.",
+          403
+        );
+      }
+      if (action === "SELL" && !settings.sell_enabled) {
+        throw new TradeValidationError(
+          "Selling is currently disabled by the Admin.",
+          403
+        );
       }
 
       const allowShort = allowShortRequested && settings.short_selling_enabled;

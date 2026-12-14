@@ -81,6 +81,16 @@ export async function PATCH(request: Request) {
       values.push(Boolean(body.random_walk_enabled));
     }
 
+    if (body.buy_enabled !== undefined) {
+      updates.push(`buy_enabled = $${idx++}`);
+      values.push(Boolean(body.buy_enabled));
+    }
+
+    if (body.sell_enabled !== undefined) {
+      updates.push(`sell_enabled = $${idx++}`);
+      values.push(Boolean(body.sell_enabled));
+    }
+
     if (body.short_selling_enabled !== undefined) {
       updates.push(`short_selling_enabled = $${idx++}`);
       values.push(Boolean(body.short_selling_enabled));

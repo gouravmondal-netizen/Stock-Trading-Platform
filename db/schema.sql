@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS system_settings (
   market_state VARCHAR(16) NOT NULL DEFAULT 'WAITING'
     CHECK (market_state IN ('WAITING', 'ACTIVE', 'PAUSED', 'ENDED')),
   random_walk_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  buy_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  sell_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   short_selling_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   last_tick_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

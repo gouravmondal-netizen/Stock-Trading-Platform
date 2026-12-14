@@ -43,9 +43,9 @@ export async function PATCH(
       );
     } else if (action === "RESET_PASSWORD") {
       const newPassword = String(body.new_password ?? "");
-      if (newPassword.length < 6) {
+      if (newPassword.length < 5 || newPassword.length > 12) {
         return NextResponse.json(
-          { error: "New password must be at least 6 characters." },
+          { error: "New password must be between 5 and 12 characters." },
           { status: 400 }
         );
       }

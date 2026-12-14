@@ -19,6 +19,8 @@ import {
   ShieldCheck,
   Snowflake,
   Trash2,
+  TrendingDown,
+  TrendingUp,
   Trophy,
   UserPlus,
   Users,
@@ -38,6 +40,34 @@ import type {
   Stock,
   SystemSettings,
 } from "@/lib/types";
+
+interface NewsDraftItem {
+  title: string;
+  body: string;
+  sentiment: NewsSentiment;
+  target_type: ShockTargetType;
+  target_value: string;
+  target_sectors: string[];
+  shock_pct: string;
+  duration_seconds: string;
+}
+
+function createEmptyNewsDraft(
+  sentiment: NewsSentiment,
+  shockPct: string,
+  defaultTicker: string
+): NewsDraftItem {
+  return {
+    title: "",
+    body: "",
+    sentiment,
+    target_type: "NONE",
+    target_value: defaultTicker,
+    target_sectors: [],
+    shock_pct: shockPct,
+    duration_seconds: "15",
+  };
+}
 
 interface AdminDashboardProps {
   initialSettings: SystemSettings;
@@ -113,16 +143,16 @@ export default function AdminDashboard({
   });
 
   // Tab 3 News & Shock Engine
-  const [newsDraft, setNewsDraft] = useState({
-    title: "",
-    body: "",
-    sentiment: "BULLISH" as NewsSentiment,
-    target_type: "NONE" as ShockTargetType,
-    target_value: initialStocks[0]?.ticker ?? "",
-    target_sectors: [] as string[],
-    shock_pct: "12",
-    duration_seconds: "15",
-  });
+  const [newsDraft, setNewsDraft] = useState<NewsDraftItem>(() =>
+    createEmptyNewsDraft("BULLISH", "12", initialStocks[0]?.ticker ?? "")
+  );
+  const [dualNewsDraft, setDualNewsDraft] = useState<{
+    bullish: NewsDraftItem;
+    bearish: NewsDraftItem;
+  }>(() => ({
+    bullish: createEmptyNewsDraft("BULLISH", "12", initialStocks[0]?.ticker ?? ""),
+    bearish: createEmptyNewsDraft("BEARISH", "-12", initialStocks[0]?.ticker ?? ""),
+  }));
 
   const notify = (msg: string) => {
     setBannerMsg(msg);
@@ -363,6 +393,18 @@ export default function AdminDashboard({
     }
   }
 
+  function buildNewsPayload(draft: NewsDraftItem) {
+    return {
+      ...draft,
+      target_value:
+        draft.target_type === "SECTOR"
+          ? draft.target_sectors.join(", ")
+          : draft.target_value,
+      shock_pct: Number(draft.shock_pct),
+      duration_seconds: Number(draft.duration_seconds),
+    };
+  }
+
   async function handlePublishNews(e: React.FormEvent) {
     e.preventDefault();
     if (newsDraft.target_type === "SECTOR" && newsDraft.target_sectors.length === 0) {
@@ -374,15 +416,7 @@ export default function AdminDashboard({
       const res = await fetch("/api/admin/news", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...newsDraft,
-          target_value:
-            newsDraft.target_type === "SECTOR"
-              ? newsDraft.target_sectors.join(", ")
-              : newsDraft.target_value,
-          shock_pct: Number(newsDraft.shock_pct),
-          duration_seconds: Number(newsDraft.duration_seconds),
-        }),
+        body: JSON.stringify(buildNewsPayload(newsDraft)),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -395,6 +429,55 @@ export default function AdminDashboard({
         data.shocksQueued > 0
           ? `News flash broadcast! Smooth price shock queued on ${data.shocksQueued} stock(s).`
           : "News flash broadcast to all participant terminals."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePublishDualNews(e: React.FormEvent) {
+    e.preventDefault();
+    const entries: Array<[string, NewsDraftItem]> = [
+      ["Bullish", dualNewsDraft.bullish],
+      ["Bearish", dualNewsDraft.bearish],
+    ];
+    for (const [label, draft] of entries) {
+      if (!draft.title.trim()) {
+        fail(`${label} headline is required to publish both flashes together.`);
+        return;
+      }
+      if (draft.target_type === "SECTOR" && draft.target_sectors.length === 0) {
+        fail(`Please select at least one sector for the ${label} shock.`);
+        return;
+      }
+    }
+
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            buildNewsPayload(dualNewsDraft.bullish),
+            buildNewsPayload(dualNewsDraft.bearish),
+          ],
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        fail(data.error || "Failed to publish Bullish & Bearish flashes.");
+        return;
+      }
+      setDualNewsDraft((prev) => ({
+        bullish: { ...prev.bullish, title: "", body: "" },
+        bearish: { ...prev.bearish, title: "", body: "" },
+      }));
+      await refreshOverview();
+      notify(
+        data.shocksQueued > 0
+          ? `Broadcast BOTH Bullish & Bearish flashes! Smooth price shock queued on ${data.shocksQueued} stock(s).`
+          : "Broadcast BOTH Bullish & Bearish flashes to all participant terminals."
       );
     } finally {
       setBusy(false);
@@ -495,6 +578,190 @@ export default function AdminDashboard({
   }, [teams, teamSearch]);
 
   const pendingCount = teams.filter((t) => t.status === "PENDING").length;
+
+  const updateNewsTargetType = (
+    prev: NewsDraftItem,
+    tt: ShockTargetType
+  ): NewsDraftItem => ({
+    ...prev,
+    target_type: tt,
+    target_value: tt === "STOCK" ? stocks[0]?.ticker ?? "" : "",
+    target_sectors:
+      tt === "SECTOR"
+        ? prev.target_sectors.length > 0
+          ? prev.target_sectors
+          : sectors[0]
+          ? [sectors[0]]
+          : []
+        : prev.target_sectors,
+  });
+
+  const renderShockTargetFields = (
+    draft: NewsDraftItem,
+    updateDraft: (updater: (prev: NewsDraftItem) => NewsDraftItem) => void,
+    quickPresets: number[],
+    syncSentimentWithPreset = false
+  ) => {
+    if (draft.target_type === "NONE") return null;
+    return (
+      <div className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3.5 space-y-3">
+        {draft.target_type === "STOCK" && (
+          <div>
+            <label className="block text-[11px] font-mono text-slate-400 mb-1">
+              Select Target Stock
+            </label>
+            <select
+              value={draft.target_value}
+              onChange={(e) =>
+                updateDraft((p) => ({
+                  ...p,
+                  target_value: e.target.value,
+                }))
+              }
+              className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+            >
+              {stocks.map((s) => (
+                <option key={s.id} value={s.ticker}>
+                  {s.ticker} — {s.name} ({formatINR(s.current_price)})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {draft.target_type === "SECTOR" && (
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label className="block text-[11px] font-mono text-slate-400">
+                Select Target Sectors ({draft.target_sectors.length})
+              </label>
+              <div className="flex items-center gap-2 text-[10px] font-mono">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateDraft((p) => ({
+                      ...p,
+                      target_sectors: [...sectors],
+                    }))
+                  }
+                  className="text-cyan-400 hover:text-cyan-300"
+                >
+                  Select All
+                </button>
+                <span className="text-slate-600">|</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateDraft((p) => ({
+                      ...p,
+                      target_sectors: [],
+                    }))
+                  }
+                  className="text-slate-400 hover:text-slate-200"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {sectors.map((sec) => {
+                const selected = draft.target_sectors.includes(sec);
+                const count = stocks.filter((s) => s.sector === sec).length;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() =>
+                      updateDraft((p) => ({
+                        ...p,
+                        target_sectors: selected
+                          ? p.target_sectors.filter((item) => item !== sec)
+                          : [...p.target_sectors, sec],
+                      }))
+                    }
+                    className={`px-2.5 py-1.5 rounded-md text-xs font-mono border transition-colors ${
+                      selected
+                        ? "bg-amber-500/20 text-amber-300 border-amber-500/50 font-semibold"
+                        : "bg-[#0d111a] text-slate-400 border-[#1e2738] hover:text-slate-200"
+                    }`}
+                  >
+                    {sec} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[11px] font-mono text-slate-400 mb-1">
+              Shock Impact (%)
+            </label>
+            <input
+              type="number"
+              step="0.5"
+              min={-90}
+              max={200}
+              value={draft.shock_pct}
+              onChange={(e) =>
+                updateDraft((p) => ({
+                  ...p,
+                  shock_pct: e.target.value,
+                }))
+              }
+              className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-mono text-slate-400 mb-1">
+              Interpolation (Seconds)
+            </label>
+            <input
+              type="number"
+              min={2}
+              max={120}
+              value={draft.duration_seconds}
+              onChange={(e) =>
+                updateDraft((p) => ({
+                  ...p,
+                  duration_seconds: e.target.value,
+                }))
+              }
+              className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {quickPresets.map((pct) => (
+            <button
+              key={pct}
+              type="button"
+              onClick={() =>
+                updateDraft((p) => ({
+                  ...p,
+                  shock_pct: String(pct),
+                  sentiment: syncSentimentWithPreset
+                    ? pct >= 0
+                      ? "BULLISH"
+                      : "BEARISH"
+                    : p.sentiment,
+                }))
+              }
+              className={`px-2.5 py-1 rounded text-[11px] font-mono border ${
+                pct >= 0
+                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                  : "bg-rose-500/10 text-rose-400 border-rose-500/30"
+              }`}
+            >
+              {pct > 0 ? `+${pct}%` : `${pct}%`}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-[#07090e] text-slate-200 flex flex-col">
@@ -1308,20 +1575,7 @@ export default function AdminDashboard({
                       value={newsDraft.target_type}
                       onChange={(e) => {
                         const tt = e.target.value as ShockTargetType;
-                        setNewsDraft((p) => ({
-                          ...p,
-                          target_type: tt,
-                          target_value:
-                            tt === "STOCK" ? stocks[0]?.ticker ?? "" : "",
-                          target_sectors:
-                            tt === "SECTOR"
-                              ? p.target_sectors.length > 0
-                                ? p.target_sectors
-                                : sectors[0]
-                                ? [sectors[0]]
-                                : []
-                              : p.target_sectors,
-                        }));
+                        setNewsDraft((p) => updateNewsTargetType(p, tt));
                       }}
                       className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
                     >
@@ -1333,159 +1587,11 @@ export default function AdminDashboard({
                   </div>
                 </div>
 
-                {newsDraft.target_type !== "NONE" && (
-                  <div className="rounded-lg bg-[#07090e] border border-[#1e2738] p-3.5 space-y-3">
-                    {newsDraft.target_type === "STOCK" && (
-                      <div>
-                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                          Select Target Stock
-                        </label>
-                        <select
-                          value={newsDraft.target_value}
-                          onChange={(e) =>
-                            setNewsDraft((p) => ({
-                              ...p,
-                              target_value: e.target.value,
-                            }))
-                          }
-                          className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
-                        >
-                          {stocks.map((s) => (
-                            <option key={s.id} value={s.ticker}>
-                              {s.ticker} — {s.name} ({formatINR(s.current_price)})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    {newsDraft.target_type === "SECTOR" && (
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <label className="block text-[11px] font-mono text-slate-400">
-                            Select Target Sectors ({newsDraft.target_sectors.length})
-                          </label>
-                          <div className="flex items-center gap-2 text-[10px] font-mono">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setNewsDraft((p) => ({
-                                  ...p,
-                                  target_sectors: [...sectors],
-                                }))
-                              }
-                              className="text-cyan-400 hover:text-cyan-300"
-                            >
-                              Select All
-                            </button>
-                            <span className="text-slate-600">|</span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setNewsDraft((p) => ({
-                                  ...p,
-                                  target_sectors: [],
-                                }))
-                              }
-                              className="text-slate-400 hover:text-slate-200"
-                            >
-                              Clear
-                            </button>
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {sectors.map((sec) => {
-                            const selected = newsDraft.target_sectors.includes(sec);
-                            const count = stocks.filter((s) => s.sector === sec).length;
-                            return (
-                              <button
-                                key={sec}
-                                type="button"
-                                onClick={() =>
-                                  setNewsDraft((p) => ({
-                                    ...p,
-                                    target_sectors: selected
-                                      ? p.target_sectors.filter((item) => item !== sec)
-                                      : [...p.target_sectors, sec],
-                                  }))
-                                }
-                                className={`px-2.5 py-1.5 rounded-md text-xs font-mono border transition-colors ${
-                                  selected
-                                    ? "bg-amber-500/20 text-amber-300 border-amber-500/50 font-semibold"
-                                    : "bg-[#0d111a] text-slate-400 border-[#1e2738] hover:text-slate-200"
-                                }`}
-                              >
-                                {sec} ({count})
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                          Shock Impact (%)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.5"
-                          min={-90}
-                          max={200}
-                          value={newsDraft.shock_pct}
-                          onChange={(e) =>
-                            setNewsDraft((p) => ({
-                              ...p,
-                              shock_pct: e.target.value,
-                            }))
-                          }
-                          className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                          Interpolation (Seconds)
-                        </label>
-                        <input
-                          type="number"
-                          min={2}
-                          max={120}
-                          value={newsDraft.duration_seconds}
-                          onChange={(e) =>
-                            setNewsDraft((p) => ({
-                              ...p,
-                              duration_seconds: e.target.value,
-                            }))
-                          }
-                          className="w-full rounded bg-[#0d111a] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {[12, 8, -10, -15].map((pct) => (
-                        <button
-                          key={pct}
-                          type="button"
-                          onClick={() =>
-                            setNewsDraft((p) => ({
-                              ...p,
-                              shock_pct: String(pct),
-                              sentiment: pct >= 0 ? "BULLISH" : "BEARISH",
-                            }))
-                          }
-                          className={`px-2.5 py-1 rounded text-[11px] font-mono border ${
-                            pct >= 0
-                              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                              : "bg-rose-500/10 text-rose-400 border-rose-500/30"
-                          }`}
-                        >
-                          {pct > 0 ? `+${pct}%` : `${pct}%`}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                {renderShockTargetFields(
+                  newsDraft,
+                  setNewsDraft,
+                  [12, 8, -10, -15],
+                  true
                 )}
 
                 <button
@@ -1594,6 +1700,169 @@ export default function AdminDashboard({
                   </div>
                 )}
               </div>
+            </div>
+
+            {/* Dual Broadcast: Bullish + Bearish in One Go */}
+            <div className="lg:col-span-12 rounded-xl bg-[#0d111a] border border-[#1e2738] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 className="text-xs font-mono uppercase tracking-wider text-slate-200 flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-emerald-400" />
+                    <TrendingDown className="w-4 h-4 text-rose-400 -ml-1" />
+                    Dual Broadcast • Bullish &amp; Bearish in One Go
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Publish one Bullish flash and one Bearish flash simultaneously with
+                    independent stock or sector price shocks in a single atomic submission.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDualNewsDraft({
+                      bullish: createEmptyNewsDraft(
+                        "BULLISH",
+                        "12",
+                        stocks[0]?.ticker ?? ""
+                      ),
+                      bearish: createEmptyNewsDraft(
+                        "BEARISH",
+                        "-12",
+                        stocks[0]?.ticker ?? ""
+                      ),
+                    })
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-[#07090e] border border-[#1e2738] hover:border-slate-500 text-[11px] font-mono text-slate-300"
+                >
+                  Clear Both Drafts
+                </button>
+              </div>
+
+              <form onSubmit={handlePublishDualNews} className="space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {(
+                    [
+                      {
+                        key: "bullish",
+                        label: "BULLISH FLASH (+)",
+                        borderClass: "border-emerald-500/30 bg-emerald-500/5",
+                        badgeClass:
+                          "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
+                        placeholder:
+                          "e.g. CLEAN ENERGY SUBSIDY BOOSTS SOLAR & EV STOCKS",
+                        presets: [5, 8, 12, 20],
+                      },
+                      {
+                        key: "bearish",
+                        label: "BEARISH FLASH (-)",
+                        borderClass: "border-rose-500/30 bg-rose-500/5",
+                        badgeClass:
+                          "bg-rose-500/15 text-rose-300 border-rose-500/40",
+                        placeholder:
+                          "e.g. CRUDE SPIKE & TIGHT LIQUIDITY PRESSURES BANKING",
+                        presets: [-5, -8, -12, -20],
+                      },
+                    ] as const
+                  ).map((panel) => {
+                    const draft = dualNewsDraft[panel.key];
+                    const updateSide = (
+                      updater: (prev: NewsDraftItem) => NewsDraftItem
+                    ) =>
+                      setDualNewsDraft((prev) => ({
+                        ...prev,
+                        [panel.key]: updater(prev[panel.key]),
+                      }));
+
+                    return (
+                      <div
+                        key={panel.key}
+                        className={`rounded-xl border p-4 space-y-3 ${panel.borderClass}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-mono font-bold border ${panel.badgeClass}`}
+                          >
+                            {panel.key === "bullish" ? (
+                              <TrendingUp className="w-3.5 h-3.5" />
+                            ) : (
+                              <TrendingDown className="w-3.5 h-3.5" />
+                            )}
+                            {panel.label}
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-400">
+                            Published together atomically
+                          </span>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">
+                            Headline ({panel.key === "bullish" ? "Bullish" : "Bearish"})
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder={panel.placeholder}
+                            value={draft.title}
+                            onChange={(e) =>
+                              updateSide((p) => ({ ...p, title: e.target.value }))
+                            }
+                            className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-sm text-slate-100"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">
+                            Flash Details / Market Note
+                          </label>
+                          <textarea
+                            rows={2}
+                            placeholder="Optional market note..."
+                            value={draft.body}
+                            onChange={(e) =>
+                              updateSide((p) => ({ ...p, body: e.target.value }))
+                            }
+                            className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">
+                            Price Shock Target
+                          </label>
+                          <select
+                            value={draft.target_type}
+                            onChange={(e) => {
+                              const tt = e.target.value as ShockTargetType;
+                              updateSide((p) => updateNewsTargetType(p, tt));
+                            }}
+                            className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                          >
+                            <option value="NONE">News Only (No Shock)</option>
+                            <option value="STOCK">Specific Stock</option>
+                            <option value="SECTOR">Selected Sector(s)</option>
+                            <option value="ALL">All Market Stocks</option>
+                          </select>
+                        </div>
+
+                        {renderShockTargetFields(
+                          draft,
+                          updateSide,
+                          [...panel.presets],
+                          false
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-3 rounded-lg bg-gradient-to-r from-emerald-500 to-rose-500 hover:from-emerald-400 hover:to-rose-400 text-slate-950 font-mono font-bold text-xs tracking-wide transition-all disabled:opacity-50"
+                >
+                  Broadcast Both (Bullish + Bearish) in One Go
+                </button>
+              </form>
             </div>
           </div>
         )}

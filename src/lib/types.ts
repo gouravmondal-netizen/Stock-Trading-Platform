@@ -15,6 +15,9 @@ export interface SystemSettings {
   buy_enabled: boolean;
   sell_enabled: boolean;
   short_selling_enabled: boolean;
+  crash_alert_id: string | null;
+  crash_alert_message: string;
+  crash_alert_until: string | null;
   last_tick_at: string;
   updated_at: string;
 }

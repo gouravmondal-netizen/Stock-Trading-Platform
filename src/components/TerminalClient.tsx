@@ -15,9 +15,12 @@ import {
   Search,
   Snowflake,
   TrendingUp,
+  Volume2,
+  VolumeX,
   Zap,
 } from "lucide-react";
 import StockChart from "./StockChart";
+import { playCrashBuzzer, unlockCrashBuzzerAudio } from "@/lib/crash-buzzer";
 import { formatINR, formatPct, formatTime } from "@/lib/format";
 import { buildPortfolioView } from "@/lib/trade-math";
 import type {
@@ -88,7 +91,21 @@ export default function TerminalClient({
   );
   const [priceFlash, setPriceFlash] = useState<Record<string, "up" | "down">>({});
   const seenNewsIdsRef = useRef<Set<string>>(new Set(initialNews.map((n) => n.id)));
+  const seenCrashAlertIdRef = useRef<string | null>(
+    initialSettings.crash_alert_until &&
+      new Date(initialSettings.crash_alert_until).getTime() > Date.now()
+      ? null
+      : initialSettings.crash_alert_id ?? null
+  );
+  const [audioMuted, setAudioMuted] = useState(false);
+  const audioMutedRef = useRef(false);
+  const [audioNeedsTap, setAudioNeedsTap] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  useEffect(() => {
+    audioMutedRef.current = audioMuted;
+  }, [audioMuted]);
 
   const pushToast = useCallback((toast: Omit<ToastItem, "id">) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -97,6 +114,74 @@ export default function TerminalClient({
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 5500);
   }, []);
+
+  const handleCrashAlert = useCallback(
+    async (incoming: SystemSettings) => {
+      if (!incoming.crash_alert_id || !incoming.crash_alert_until) return;
+      const untilMs = new Date(incoming.crash_alert_until).getTime();
+      if (!Number.isFinite(untilMs) || untilMs <= Date.now()) return;
+      if (seenCrashAlertIdRef.current === incoming.crash_alert_id) return;
+
+      seenCrashAlertIdRef.current = incoming.crash_alert_id;
+      setNowMs(Date.now());
+      pushToast({
+        title: "MARKET CRASH BUZZER ACTIVE",
+        body:
+          incoming.crash_alert_message ||
+          "Prepare positions — sharp downward move imminent!",
+        tone: "bear",
+      });
+
+      if (!audioMutedRef.current) {
+        const played = await playCrashBuzzer();
+        setAudioNeedsTap(!played);
+      }
+    },
+    [pushToast]
+  );
+
+  // Unlock browser Web Audio on first user interaction + check initial alert
+  useEffect(() => {
+    const unlock = () => {
+      unlockCrashBuzzerAudio().then((ready) => {
+        if (ready) setAudioNeedsTap(false);
+      });
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock, { passive: true });
+    handleCrashAlert(initialSettings);
+
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, [handleCrashAlert, initialSettings]);
+
+  const crashUntilMs = settings.crash_alert_until
+    ? new Date(settings.crash_alert_until).getTime()
+    : 0;
+  const crashRemainingSec =
+    settings.crash_alert_id && crashUntilMs > nowMs
+      ? Math.ceil((crashUntilMs - nowMs) / 1000)
+      : 0;
+
+  // Live 500ms ticker while a crash buzzer countdown is active
+  useEffect(() => {
+    if (!settings.crash_alert_id || !settings.crash_alert_until) return;
+    const until = new Date(settings.crash_alert_until).getTime();
+    if (!Number.isFinite(until) || until <= Date.now()) return;
+
+    setNowMs(Date.now());
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= until + 500) {
+        clearInterval(timer);
+      }
+    }, 500);
+
+    return () => clearInterval(timer);
+  }, [settings.crash_alert_id, settings.crash_alert_until]);
 
   const refreshPortfolio = useCallback(async () => {
     try {
@@ -146,6 +231,7 @@ export default function TerminalClient({
         setSettings(payload.settings);
         setStocks(payload.stocks);
         setConnected(true);
+        handleCrashAlert(payload.settings);
 
         // Detect price flashes
         const nextFlashes: Record<string, "up" | "down"> = {};
@@ -199,7 +285,7 @@ export default function TerminalClient({
       es.close();
       clearInterval(statusTimer);
     };
-  }, [pushToast, refreshPortfolio]);
+  }, [handleCrashAlert, pushToast, refreshPortfolio]);
 
   // Fetch historical chart series whenever selected stock changes
   useEffect(() => {
@@ -444,6 +530,48 @@ export default function TerminalClient({
         </div>
       </div>
 
+      {/* Market Crash Warning Buzzer Banner */}
+      {crashRemainingSec > 0 && (
+        <div className="bg-gradient-to-r from-rose-950 via-rose-900/95 to-rose-950 border-b border-rose-500/70 px-4 lg:px-6 py-2.5 animate-pulse">
+          <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500 text-slate-950 shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </span>
+              <div>
+                <div className="text-xs font-mono font-bold uppercase tracking-wider text-rose-100">
+                  MARKET CRASH BUZZER • DROP IN {crashRemainingSec}s
+                </div>
+                <div className="text-xs text-rose-200">
+                  {settings.crash_alert_message ||
+                    "MARKET CRASH WARNING — SHARP SELL-OFF IMMINENT"}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {(audioNeedsTap || audioMuted) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setAudioMuted(false);
+                    setAudioNeedsTap(false);
+                    await unlockCrashBuzzerAudio();
+                    await playCrashBuzzer();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-mono font-bold text-[11px]"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  Sound Siren
+                </button>
+              )}
+              <span className="px-3 py-1 rounded bg-slate-950/70 border border-rose-400/50 font-mono font-bold text-sm text-rose-200 tabular-nums">
+                -{crashRemainingSec}s
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Navigation & Private Portfolio Summary Bar */}
       <header className="border-b border-[#1e2738] bg-[#0d111a] px-4 lg:px-6 py-3">
         <div className="max-w-[1600px] mx-auto flex flex-col xl:flex-row xl:items-center justify-between gap-4">
@@ -483,6 +611,32 @@ export default function TerminalClient({
                   </span>
                   <span>•</span>
                   <span className="truncate max-w-[200px]">{user.college}</span>
+                  <span>•</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const nextMuted = !audioMuted;
+                      setAudioMuted(nextMuted);
+                      if (!nextMuted) {
+                        const ready = await unlockCrashBuzzerAudio();
+                        setAudioNeedsTap(!ready);
+                      }
+                    }}
+                    title="Toggle market crash buzzer audio alerts"
+                    className="inline-flex items-center gap-1 font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#07090e] border border-[#1e2738] text-slate-300 hover:border-slate-500"
+                  >
+                    {audioMuted ? (
+                      <>
+                        <VolumeX className="w-3 h-3 text-slate-500" />
+                        MUTED
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="w-3 h-3 text-cyan-400" />
+                        BUZZER ON
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
             </div>

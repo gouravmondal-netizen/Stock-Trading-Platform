@@ -18,6 +18,7 @@ interface ValidatedNewsItem {
   targetSectors: string[];
   shockPct: number;
   durationMs: number;
+  buzzerDelaySeconds: number;
 }
 
 function parseAndValidateNewsItem(
@@ -82,6 +83,14 @@ function parseAndValidateNewsItem(
     120_000,
     Math.max(2_000, Math.round((Number.isFinite(durationSeconds) ? durationSeconds : 15) * 1000))
   );
+  const rawBuzzerDelay = Number(raw.buzzer_delay_seconds ?? 0);
+  const buzzerDelaySeconds =
+    targetType !== "NONE" &&
+    shockPct < 0 &&
+    Number.isFinite(rawBuzzerDelay) &&
+    rawBuzzerDelay > 0
+      ? Math.min(30, Math.max(3, Math.round(rawBuzzerDelay)))
+      : 0;
 
   return {
     item: {
@@ -93,6 +102,7 @@ function parseAndValidateNewsItem(
       targetSectors,
       shockPct: targetType === "NONE" ? 0 : shockPct,
       durationMs,
+      buzzerDelaySeconds,
     },
   };
 }
@@ -148,9 +158,16 @@ export async function POST(request: Request) {
 
     const created = await withTransaction(async (client) => {
       let totalShocksQueued = 0;
+      let alertDelaySeconds = 0;
+      let alertMessage = "";
       const results: Array<{ newsId: string; shocksQueued: number }> = [];
 
       for (const item of validatedItems) {
+        if (item.buzzerDelaySeconds > alertDelaySeconds) {
+          alertDelaySeconds = item.buzzerDelaySeconds;
+          alertMessage = `CRASH WARNING: ${item.title}`;
+        }
+
         const newsRes = await client.query<{ id: string }>(
           `INSERT INTO news_flashes (title, body, sentiment, target_type, target_value, shock_pct)
            VALUES ($1, $2, $3, $4, $5, $6)
@@ -187,8 +204,15 @@ export async function POST(request: Request) {
           for (const s of matchedStocks.rows) {
             await client.query(
               `INSERT INTO price_shocks (news_id, stock_id, target_pct, applied_pct, base_price, duration_ms, started_at, completed)
-               VALUES ($1, $2, $3, 0, $4, $5, NOW(), FALSE)`,
-              [newsId, s.id, item.shockPct, Number(s.current_price), item.durationMs]
+               VALUES ($1, $2, $3, 0, $4, $5, NOW() + ($6 * INTERVAL '1 second'), FALSE)`,
+              [
+                newsId,
+                s.id,
+                item.shockPct,
+                Number(s.current_price),
+                item.durationMs,
+                item.buzzerDelaySeconds,
+              ]
             );
             shocksQueued++;
           }
@@ -198,10 +222,23 @@ export async function POST(request: Request) {
         results.push({ newsId, shocksQueued });
       }
 
+      if (alertDelaySeconds > 0) {
+        await client.query(
+          `UPDATE system_settings
+           SET crash_alert_id = gen_random_uuid(),
+               crash_alert_message = $1,
+               crash_alert_until = NOW() + ($2 * INTERVAL '1 second'),
+               updated_at = NOW()
+           WHERE id = 1`,
+          [alertMessage || "MARKET CRASH WARNING — SHARP SELL-OFF IMMINENT", alertDelaySeconds]
+        );
+      }
+
       return {
         newsId: results[0]?.newsId ?? null,
         itemsCreated: results.length,
         shocksQueued: totalShocksQueued,
+        buzzerDelaySeconds: alertDelaySeconds,
         results,
       };
     });

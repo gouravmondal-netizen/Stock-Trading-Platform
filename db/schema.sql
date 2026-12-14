@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS system_settings (
   buy_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   sell_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   short_selling_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  crash_alert_id UUID NULL,
+  crash_alert_message TEXT NOT NULL DEFAULT '',
+  crash_alert_until TIMESTAMPTZ NULL,
   last_tick_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

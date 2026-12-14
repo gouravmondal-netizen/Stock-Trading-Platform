@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
+  AlertTriangle,
   Ban,
   Check,
   ChevronRight,
@@ -24,9 +25,11 @@ import {
   Trophy,
   UserPlus,
   Users,
+  Volume2,
   X,
   Zap,
 } from "lucide-react";
+import { playCrashBuzzer } from "@/lib/crash-buzzer";
 import { formatINR, formatPct, formatTime } from "@/lib/format";
 import type {
   AdminTeamDetails,
@@ -50,6 +53,7 @@ interface NewsDraftItem {
   target_sectors: string[];
   shock_pct: string;
   duration_seconds: string;
+  buzzer_delay_seconds: string;
 }
 
 function createEmptyNewsDraft(
@@ -66,6 +70,7 @@ function createEmptyNewsDraft(
     target_sectors: [],
     shock_pct: shockPct,
     duration_seconds: "15",
+    buzzer_delay_seconds: "0",
   };
 }
 
@@ -153,6 +158,13 @@ export default function AdminDashboard({
     bullish: createEmptyNewsDraft("BULLISH", "12", initialStocks[0]?.ticker ?? ""),
     bearish: createEmptyNewsDraft("BEARISH", "-12", initialStocks[0]?.ticker ?? ""),
   }));
+  const [crashBuzzerDraft, setCrashBuzzerDraft] = useState({
+    warning_seconds: "8",
+    message: "MARKET CRASH WARNING — SHARP SELL-OFF IMMINENT",
+    crash_pct: "-15",
+    duration_seconds: "15",
+    publish_news: true,
+  });
 
   const notify = (msg: string) => {
     setBannerMsg(msg);
@@ -402,6 +414,7 @@ export default function AdminDashboard({
           : draft.target_value,
       shock_pct: Number(draft.shock_pct),
       duration_seconds: Number(draft.duration_seconds),
+      buzzer_delay_seconds: Number(draft.buzzer_delay_seconds || 0),
     };
   }
 
@@ -549,6 +562,59 @@ export default function AdminDashboard({
           ? "Manual market tick executed."
           : "All stock prices reset to initial values."
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTriggerCrashBuzzer(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const crashPct = Number(crashBuzzerDraft.crash_pct);
+      const warningSec = Number(crashBuzzerDraft.warning_seconds);
+      const res = await fetch("/api/admin/market-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "TRIGGER_CRASH_BUZZER",
+          warning_seconds: warningSec,
+          message: crashBuzzerDraft.message,
+          crash_pct: crashPct,
+          duration_seconds: Number(crashBuzzerDraft.duration_seconds),
+          publish_news: crashBuzzerDraft.publish_news,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        fail(data.error || "Failed to trigger crash buzzer.");
+        return;
+      }
+      await refreshOverview();
+      notify(
+        data.shocks_queued > 0
+          ? `Crash buzzer sounded (${data.warning_seconds}s countdown) -> ${crashPct}% market crash armed across ${data.shocks_queued} stocks.`
+          : `Crash warning buzzer sounded on all participant terminals (${data.warning_seconds}s countdown).`
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleClearCrashBuzzer() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/market-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "CLEAR_CRASH_BUZZER" }),
+      });
+      if (!res.ok) {
+        fail("Failed to clear crash alert.");
+        return;
+      }
+      await refreshOverview();
+      notify("Crash warning alert cleared.");
     } finally {
       setBusy(false);
     }
@@ -759,6 +825,31 @@ export default function AdminDashboard({
             </button>
           ))}
         </div>
+
+        {Number(draft.shock_pct) < 0 && (
+          <div className="pt-2 border-t border-[#1e2738]">
+            <label className="block text-[11px] font-mono text-rose-300 mb-1 flex items-center gap-1.5">
+              <Volume2 className="w-3.5 h-3.5" />
+              Pre-Crash Warning Buzzer (Before Drop)
+            </label>
+            <select
+              value={draft.buzzer_delay_seconds}
+              onChange={(e) =>
+                updateDraft((p) => ({
+                  ...p,
+                  buzzer_delay_seconds: e.target.value,
+                }))
+              }
+              className="w-full rounded bg-[#0d111a] border border-rose-500/30 px-3 py-2 text-xs font-mono text-slate-100"
+            >
+              <option value="0">Off (Drop starts immediately)</option>
+              <option value="5">Sound Buzzer — 5s countdown before drop</option>
+              <option value="8">Sound Buzzer — 8s countdown before drop</option>
+              <option value="12">Sound Buzzer — 12s countdown before drop</option>
+              <option value="15">Sound Buzzer — 15s countdown before drop</option>
+            </select>
+          </div>
+        )}
       </div>
     );
   };
@@ -1407,6 +1498,157 @@ export default function AdminDashboard({
               </div>
             </div>
 
+            {/* Market Crash Buzzer & Pre-Crash Countdown */}
+            <div className="rounded-xl bg-[#0d111a] border border-rose-500/30 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 className="text-xs font-mono uppercase tracking-wider text-rose-300 flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-400" />
+                    Market Crash Buzzer &amp; Pre-Crash Countdown
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Sound an audible klaxon siren and flashing red countdown across all participant
+                    terminals before triggering a big market drop.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => playCrashBuzzer()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#07090e] border border-[#1e2738] hover:border-slate-500 text-xs font-mono text-slate-300"
+                  >
+                    <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
+                    Test Buzzer Audio
+                  </button>
+                  {settings.crash_alert_id && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleClearCrashBuzzer}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-200"
+                    >
+                      Clear Active Alert
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleTriggerCrashBuzzer}
+                className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+              >
+                <div className="md:col-span-5">
+                  <label className="block text-[11px] font-mono text-slate-400 mb-1">
+                    Warning Banner Message
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={crashBuzzerDraft.message}
+                    onChange={(e) =>
+                      setCrashBuzzerDraft((p) => ({
+                        ...p,
+                        message: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs text-slate-100"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-[11px] font-mono text-slate-400 mb-1">
+                    Buzzer Lead-In
+                  </label>
+                  <select
+                    value={crashBuzzerDraft.warning_seconds}
+                    onChange={(e) =>
+                      setCrashBuzzerDraft((p) => ({
+                        ...p,
+                        warning_seconds: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                  >
+                    <option value="5">5 seconds</option>
+                    <option value="8">8 seconds</option>
+                    <option value="10">10 seconds</option>
+                    <option value="15">15 seconds</option>
+                    <option value="20">20 seconds</option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="block text-[11px] font-mono text-slate-400 mb-1">
+                    Market Drop After Buzzer
+                  </label>
+                  <select
+                    value={crashBuzzerDraft.crash_pct}
+                    onChange={(e) =>
+                      setCrashBuzzerDraft((p) => ({
+                        ...p,
+                        crash_pct: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                  >
+                    <option value="0">Buzzer Warning Only (0%)</option>
+                    <option value="-10">-10% Market Crash</option>
+                    <option value="-15">-15% Market Crash</option>
+                    <option value="-20">-20% Market Crash</option>
+                    <option value="-30">-30% Severe Crash</option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="w-full py-2 px-3 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-mono font-bold text-xs flex items-center justify-center gap-1.5"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    Sound Buzzer
+                  </button>
+                </div>
+
+                {Number(crashBuzzerDraft.crash_pct) < 0 && (
+                  <div className="md:col-span-12 flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-300">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={crashBuzzerDraft.publish_news}
+                        onChange={(e) =>
+                          setCrashBuzzerDraft((p) => ({
+                            ...p,
+                            publish_news: e.target.checked,
+                          }))
+                        }
+                        className="accent-rose-500"
+                      />
+                      <span>Also publish a BEARISH news flash for this crash</span>
+                    </label>
+                    <div className="inline-flex items-center gap-2">
+                      <span className="text-slate-400 font-mono text-[11px]">
+                        Drop Interpolation (sec):
+                      </span>
+                      <input
+                        type="number"
+                        min={2}
+                        max={120}
+                        value={crashBuzzerDraft.duration_seconds}
+                        onChange={(e) =>
+                          setCrashBuzzerDraft((p) => ({
+                            ...p,
+                            duration_seconds: e.target.value,
+                          }))
+                        }
+                        className="w-16 rounded bg-[#07090e] border border-[#1e2738] px-2 py-1 text-xs font-mono text-slate-100"
+                      />
+                    </div>
+                  </div>
+                )}
+              </form>
+            </div>
+
             {/* Stock Manager Table */}
             <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] overflow-hidden">
               <div className="px-4 py-3 border-b border-[#1e2738] text-xs font-mono font-bold uppercase text-slate-300">
@@ -1638,10 +1880,18 @@ export default function AdminDashboard({
                           Applied {sh.applied_pct.toFixed(1)}% •{" "}
                           <span
                             className={
-                              sh.completed ? "text-slate-400" : "text-amber-400"
+                              sh.completed
+                                ? "text-slate-400"
+                                : new Date(sh.started_at).getTime() > Date.now()
+                                ? "text-rose-400"
+                                : "text-amber-400"
                             }
                           >
-                            {sh.completed ? "COMPLETED" : "INTERPOLATING"}
+                            {sh.completed
+                              ? "COMPLETED"
+                              : new Date(sh.started_at).getTime() > Date.now()
+                              ? "ARMED (BUZZER)"
+                              : "INTERPOLATING"}
                           </span>
                         </div>
                       </div>

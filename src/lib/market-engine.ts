@@ -53,6 +53,9 @@ interface SettingsRow {
   buy_enabled: boolean;
   sell_enabled: boolean;
   short_selling_enabled: boolean;
+  crash_alert_id: string | null;
+  crash_alert_message: string;
+  crash_alert_until: Date | null;
   last_tick_at: Date;
   updated_at: Date;
 }
@@ -70,6 +73,11 @@ function mapSettings(row: SettingsRow): SystemSettings {
     buy_enabled: row.buy_enabled ?? true,
     sell_enabled: row.sell_enabled ?? true,
     short_selling_enabled: row.short_selling_enabled,
+    crash_alert_id: row.crash_alert_id ?? null,
+    crash_alert_message: row.crash_alert_message ?? "",
+    crash_alert_until: row.crash_alert_until
+      ? row.crash_alert_until.toISOString()
+      : null,
     last_tick_at: row.last_tick_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };

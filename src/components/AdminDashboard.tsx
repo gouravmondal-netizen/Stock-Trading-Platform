@@ -263,6 +263,9 @@ export default function AdminDashboard({
         fail(data.error || "Team update failed.");
         return;
       }
+      if (payload.action === "RESET_DEFAULT" && selectedTeamDetails?.team.id === teamId) {
+        setSelectedTeamDetails(null);
+      }
       await refreshOverview();
       notify(message);
     } finally {
@@ -1354,6 +1357,31 @@ export default function AdminDashboard({
                                 className="p-1.5 rounded bg-[#131926] hover:bg-slate-700 text-amber-300 border border-[#1e2738]"
                               >
                                 <Key className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                disabled={busy}
+                                onClick={() => {
+                                  if (
+                                    !confirm(
+                                      `Reset ${t.team_name} to default (${formatINR(
+                                        settings.default_starting_capital
+                                      )})? This will clear all open holdings and trade history for this participant.`
+                                    )
+                                  ) {
+                                    return;
+                                  }
+                                  handleTeamAction(
+                                    t.id,
+                                    { action: "RESET_DEFAULT" },
+                                    `Reset ${t.team_name} to default (${formatINR(
+                                      settings.default_starting_capital
+                                    )}).`
+                                  );
+                                }}
+                                title="Reset Participant to Default"
+                                className="p-1.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 disabled:opacity-40"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           </td>

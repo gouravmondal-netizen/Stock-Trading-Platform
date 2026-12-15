@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { getAdminTeamTradeDetails } from "@/lib/admin-queries";
-import { getPool } from "@/lib/db";
+import { getPool, withTransaction } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +78,41 @@ export async function PATCH(
         "UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2",
         [hash, userId]
       );
+    } else if (action === "RESET_DEFAULT") {
+      const resetResult = await withTransaction(async (client) => {
+        const userRes = await client.query<{ id: string }>(
+          "SELECT id FROM users WHERE id = $1 FOR UPDATE",
+          [userId]
+        );
+        if (userRes.rows.length === 0) {
+          return { found: false };
+        }
+
+        const settingsRes = await client.query<{
+          default_starting_capital: string;
+        }>("SELECT default_starting_capital FROM system_settings WHERE id = 1");
+        const defaultCapital =
+          settingsRes.rows.length > 0
+            ? Number(settingsRes.rows[0].default_starting_capital)
+            : 1_000_000;
+
+        await client.query("DELETE FROM holdings WHERE user_id = $1", [userId]);
+        await client.query("DELETE FROM orders WHERE user_id = $1", [userId]);
+        await client.query(
+          `UPDATE users
+           SET cash_balance = $1,
+               starting_capital = $1,
+               updated_at = NOW()
+           WHERE id = $2`,
+          [defaultCapital, userId]
+        );
+
+        return { found: true, defaultCapital };
+      });
+
+      if (!resetResult.found) {
+        return NextResponse.json({ error: "Team not found." }, { status: 404 });
+      }
     } else {
       return NextResponse.json({ error: "Unknown team action." }, { status: 400 });
     }

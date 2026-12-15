@@ -1367,21 +1367,25 @@ export default function TerminalClient({
                 </div>
               ) : (
                 news.map((item) => (
-                <div key={item.id} className="p-3.5">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    {renderSentimentBadge(item.sentiment)}
-                    <span className="text-[10px] font-mono text-slate-500">
-                      {formatTime(item.created_at)}
-                    </span>
-                  </div>
-                  <div className="text-xs font-semibold text-slate-100 leading-snug">
-                    {item.title}
-                  </div>
-                  {item.body && (
-                    <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-                      {item.body}
-                    </p>
-                  )}
+                  <div key={item.id} className="p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <div className="shrink-0 mt-0.5">
+                          {renderSentimentBadge(item.sentiment)}
+                        </div>
+                        <div className="text-xs font-semibold text-slate-100 leading-snug">
+                          {item.title}
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono text-slate-500 shrink-0 mt-0.5">
+                        {formatTime(item.created_at)}
+                      </span>
+                    </div>
+                    {item.body && (
+                      <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+                        {item.body}
+                      </p>
+                    )}
                   </div>
                 ))
               )}

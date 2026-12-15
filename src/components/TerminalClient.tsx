@@ -475,6 +475,48 @@ export default function TerminalClient({
       ? "Close your long position first (SELL) before opening a SHORT."
       : null;
 
+  const renderSentimentBadge = (sentiment: NewsFlash["sentiment"]) => {
+    if (sentiment === "BULLISH") {
+      return (
+        <span
+          title="Bullish"
+          aria-label="Bullish"
+          className="inline-flex items-center justify-center px-1.5 py-1 rounded bg-emerald-500/15"
+        >
+          <svg
+            viewBox="0 0 12 12"
+            className="w-3 h-3 fill-emerald-400"
+            aria-hidden="true"
+          >
+            <polygon points="6,1 11.5,11 0.5,11" />
+          </svg>
+        </span>
+      );
+    }
+    if (sentiment === "BEARISH") {
+      return (
+        <span
+          title="Bearish"
+          aria-label="Bearish"
+          className="inline-flex items-center justify-center px-1.5 py-1 rounded bg-rose-500/15"
+        >
+          <svg
+            viewBox="0 0 12 12"
+            className="w-3 h-3 fill-rose-500"
+            aria-hidden="true"
+          >
+            <polygon points="0.5,1 11.5,1 6,11" />
+          </svg>
+        </span>
+      );
+    }
+    return (
+      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-700/50 text-slate-300">
+        {sentiment}
+      </span>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[#07090e] text-slate-200 flex flex-col">
       {/* Toast Notifications */}
@@ -492,15 +534,25 @@ export default function TerminalClient({
               }`}
             >
               <div className="flex items-center gap-2 text-xs font-bold text-slate-100">
-                <Bell
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    t.tone === "bull"
-                      ? "text-emerald-400"
-                      : t.tone === "bear"
-                      ? "text-rose-400"
-                      : "text-cyan-400"
-                  }`}
-                />
+                {t.tone === "bull" ? (
+                  <svg
+                    viewBox="0 0 12 12"
+                    className="w-3.5 h-3.5 shrink-0 fill-emerald-400"
+                    aria-label="Bullish"
+                  >
+                    <polygon points="6,1 11.5,11 0.5,11" />
+                  </svg>
+                ) : t.tone === "bear" ? (
+                  <svg
+                    viewBox="0 0 12 12"
+                    className="w-3.5 h-3.5 shrink-0 fill-rose-500"
+                    aria-label="Bearish"
+                  >
+                    <polygon points="0.5,1 11.5,1 6,11" />
+                  </svg>
+                ) : (
+                  <Bell className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
+                )}
                 <span>{t.title}</span>
               </div>
               {t.body && (
@@ -528,17 +580,7 @@ export default function TerminalClient({
             ) : (
               [...news, ...news].slice(0, 12).map((item, i) => (
                 <span key={`${item.id}-${i}`} className="inline-flex items-center gap-2">
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                      item.sentiment === "BULLISH"
-                        ? "bg-emerald-500/15 text-emerald-400"
-                        : item.sentiment === "BEARISH"
-                        ? "bg-rose-500/15 text-rose-400"
-                        : "bg-slate-700/50 text-slate-300"
-                    }`}
-                  >
-                    {item.sentiment}
-                  </span>
+                  {renderSentimentBadge(item.sentiment)}
                   <span className="text-slate-100 font-semibold">{item.title}</span>
                   {item.body && <span className="text-slate-400">— {item.body}</span>}
                 </span>
@@ -1327,17 +1369,7 @@ export default function TerminalClient({
                 news.map((item) => (
                 <div key={item.id} className="p-3.5">
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
-                        item.sentiment === "BULLISH"
-                          ? "bg-emerald-500/15 text-emerald-400"
-                          : item.sentiment === "BEARISH"
-                          ? "bg-rose-500/15 text-rose-400"
-                          : "bg-slate-700/50 text-slate-300"
-                      }`}
-                    >
-                      {item.sentiment}
-                    </span>
+                    {renderSentimentBadge(item.sentiment)}
                     <span className="text-[10px] font-mono text-slate-500">
                       {formatTime(item.created_at)}
                     </span>

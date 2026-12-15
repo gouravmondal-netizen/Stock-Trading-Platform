@@ -1370,9 +1370,17 @@ export default function TerminalClient({
                   <div key={item.id} className="p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-start gap-2 min-w-0">
-                        <div className="shrink-0 mt-0.5">
-                          {renderSentimentBadge(item.sentiment)}
-                        </div>
+                        <span
+                          className={`shrink-0 mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
+                            item.sentiment === "BULLISH"
+                              ? "bg-emerald-500/15 text-emerald-400"
+                              : item.sentiment === "BEARISH"
+                              ? "bg-rose-500/15 text-rose-400"
+                              : "bg-slate-700/50 text-slate-300"
+                          }`}
+                        >
+                          {item.sentiment}
+                        </span>
                         <div className="text-xs font-semibold text-slate-100 leading-snug">
                           {item.title}
                         </div>

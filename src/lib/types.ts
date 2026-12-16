@@ -4,6 +4,7 @@ export type UserStatus = "APPROVED" | "PENDING" | "SUSPENDED";
 export type OrderSide = "BUY" | "SELL" | "SHORT" | "COVER";
 export type NewsSentiment = "BULLISH" | "BEARISH" | "NEUTRAL";
 export type ShockTargetType = "NONE" | "STOCK" | "SECTOR" | "ALL";
+export type DisplayChartMode = "AUTO_ROTATE" | "AUTO_MOVER" | "PINNED";
 
 export interface SystemSettings {
   registration_state: RegistrationState;
@@ -20,6 +21,10 @@ export interface SystemSettings {
   crash_alert_until: string | null;
   round_ends_at: string | null;
   round_auto_end: boolean;
+  display_chart_mode: DisplayChartMode;
+  display_pinned_ticker: string | null;
+  display_rotate_seconds: number;
+  display_auto_mover_spotlight: boolean;
   last_tick_at: string;
   updated_at: string;
 }

@@ -13,6 +13,7 @@ import {
   Edit3,
   Key,
   LogOut,
+  Monitor,
   Newspaper,
   Plus,
   RefreshCw,
@@ -34,6 +35,7 @@ import { formatCountdown, formatINR, formatPct, formatTime } from "@/lib/format"
 import type {
   AdminTeamDetails,
   AdminTeamRow,
+  DisplayChartMode,
   MarketState,
   NewsFlash,
   NewsSentiment,
@@ -167,6 +169,9 @@ export default function AdminDashboard({
   });
   const [customCloseMinutes, setCustomCloseMinutes] = useState("10");
   const [customRoundMinutes, setCustomRoundMinutes] = useState("30");
+  const [customRotateSec, setCustomRotateSec] = useState(
+    String(initialSettings.display_rotate_seconds || 10)
+  );
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const notify = (msg: string) => {
@@ -1899,6 +1904,180 @@ export default function AdminDashboard({
               </form>
             </div>
 
+            {/* Giant Screen (/display) Remote Control */}
+            <div className="rounded-xl bg-[#0d111a] border border-cyan-500/30 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 className="text-xs font-mono uppercase tracking-wider text-cyan-300 flex items-center gap-2">
+                    <Monitor className="w-4 h-4 text-cyan-400" />
+                    Public Giant Screen (/display) Chart Control
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Control what the auditorium / third-party market display screen charts in real time:
+                    auto-rotate all stocks, auto-spotlight booming &amp; crashing movers, or pin any ticker.
+                  </p>
+                </div>
+                <a
+                  href="/display"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/40 hover:bg-cyan-500/25 text-xs font-mono font-bold text-cyan-300"
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  Open /display Screen
+                </a>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                <div className="md:col-span-5">
+                  <label className="block text-[11px] font-mono text-slate-400 mb-1.5">
+                    Main Chart Mode
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: "AUTO_ROTATE", label: "Auto-Rotate" },
+                        { id: "AUTO_MOVER", label: "Boom / Crash" },
+                        { id: "PINNED", label: "Pin Stock" },
+                      ] as Array<{ id: DisplayChartMode; label: string }>
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          patchSettings(
+                            {
+                              display_chart_mode: m.id,
+                              ...(m.id === "PINNED" && !settings.display_pinned_ticker
+                                ? { display_pinned_ticker: stocks[0]?.ticker ?? null }
+                                : {}),
+                            },
+                            `Display chart mode set to ${m.label}.`
+                          )
+                        }
+                        className={`py-2 px-2 rounded-lg text-xs font-mono font-bold border transition-colors ${
+                          settings.display_chart_mode === m.id
+                            ? "bg-cyan-500 text-slate-950 border-cyan-400"
+                            : "bg-[#07090e] text-slate-400 border-[#1e2738] hover:text-slate-200"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="md:col-span-4">
+                  <label className="block text-[11px] font-mono text-slate-400 mb-1.5">
+                    Rotation Speed (Seconds)
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={3}
+                      max={120}
+                      value={customRotateSec}
+                      onChange={(e) => setCustomRotateSec(e.target.value)}
+                      className="w-20 rounded-lg bg-[#07090e] border border-[#1e2738] px-2.5 py-1.5 text-xs font-mono text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        const sec = Math.round(Number(customRotateSec));
+                        if (!Number.isFinite(sec) || sec < 3 || sec > 120) {
+                          fail("Rotation speed must be between 3 and 120 seconds.");
+                          return;
+                        }
+                        patchSettings(
+                          { display_rotate_seconds: sec },
+                          `Display rotation speed set to ${sec}s.`
+                        );
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono font-bold text-xs"
+                    >
+                      Set
+                    </button>
+                    {[5, 10, 15, 30].map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setCustomRotateSec(String(sec));
+                          patchSettings(
+                            { display_rotate_seconds: sec },
+                            `Display rotation speed set to ${sec}s.`
+                          );
+                        }}
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-mono border ${
+                          settings.display_rotate_seconds === sec
+                            ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/40"
+                            : "bg-[#07090e] text-slate-400 border-[#1e2738]"
+                        }`}
+                      >
+                        {sec}s
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="block text-[11px] font-mono text-slate-400 mb-1.5">
+                    Pin Specific Ticker
+                  </label>
+                  <select
+                    value={settings.display_pinned_ticker ?? ""}
+                    onChange={(e) => {
+                      const ticker = e.target.value;
+                      if (!ticker) {
+                        patchSettings(
+                          { display_chart_mode: "AUTO_ROTATE", display_pinned_ticker: null },
+                          "Unpinned display chart; switched back to Auto-Rotate."
+                        );
+                      } else {
+                        patchSettings(
+                          { display_chart_mode: "PINNED", display_pinned_ticker: ticker },
+                          `Pinned ${ticker} onto the /display main chart.`
+                        );
+                      }
+                    }}
+                    className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3 py-2 text-xs font-mono text-slate-100"
+                  >
+                    <option value="">-- Select to Pin Stock --</option>
+                    {stocks.map((s) => (
+                      <option key={s.id} value={s.ticker}>
+                        {s.ticker} — {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="md:col-span-12 pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.display_auto_mover_spotlight}
+                      onChange={(e) =>
+                        patchSettings(
+                          { display_auto_mover_spotlight: e.target.checked },
+                          `Auto boom/crash spotlight ${
+                            e.target.checked ? "ENABLED" : "DISABLED"
+                          } during rotation.`
+                        )
+                      }
+                      className="accent-emerald-400"
+                    />
+                    <span>
+                      Automatically interrupt rotation to spotlight Booming or Crashing stocks when
+                      prices move sharply
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
             {/* Stock Manager Table */}
             <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] overflow-hidden">
               <div className="px-4 py-3 border-b border-[#1e2738] text-xs font-mono font-bold uppercase text-slate-300">
@@ -1966,6 +2145,39 @@ export default function AdminDashboard({
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                settings.display_chart_mode === "PINNED" &&
+                                settings.display_pinned_ticker === s.ticker
+                                  ? patchSettings(
+                                      { display_chart_mode: "AUTO_ROTATE" },
+                                      `Unpinned ${s.ticker}; display back to Auto-Rotate.`
+                                    )
+                                  : patchSettings(
+                                      {
+                                        display_chart_mode: "PINNED",
+                                        display_pinned_ticker: s.ticker,
+                                      },
+                                      `Pinned ${s.ticker} on /display screen.`
+                                    )
+                              }
+                              title={
+                                settings.display_chart_mode === "PINNED" &&
+                                settings.display_pinned_ticker === s.ticker
+                                  ? "Unpin from /display screen"
+                                  : "Pin to /display giant screen"
+                              }
+                              className={`p-1.5 rounded border ${
+                                settings.display_chart_mode === "PINNED" &&
+                                settings.display_pinned_ticker === s.ticker
+                                  ? "bg-cyan-500 text-slate-950 border-cyan-400"
+                                  : "bg-[#131926] border-[#1e2738] text-slate-300 hover:border-cyan-400 hover:text-cyan-300"
+                              }`}
+                            >
+                              <Monitor className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               onClick={() => {
                                 setEditingStock(s);

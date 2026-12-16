@@ -16,6 +16,7 @@ interface StockChartProps {
   history: PricePoint[];
   livePrice: number;
   isPositive: boolean;
+  height?: number;
 }
 
 export default function StockChart({
@@ -23,11 +24,13 @@ export default function StockChart({
   history,
   livePrice,
   isPositive,
+  height = 320,
 }: StockChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Area"> | null>(null);
   const lastTimeRef = useRef<number>(0);
+  const initialHeightRef = useRef<number>(height);
 
   // Initialize chart instance once
   useEffect(() => {
@@ -57,7 +60,7 @@ export default function StockChart({
         secondsVisible: true,
       },
       width: container.clientWidth,
-      height: 320,
+      height: initialHeightRef.current,
     });
 
     const series = chart.addAreaSeries({
@@ -91,6 +94,10 @@ export default function StockChart({
       seriesRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    chartRef.current?.applyOptions({ height });
+  }, [height]);
 
   // Update series color dynamically when bull/bear flips
   useEffect(() => {
@@ -147,7 +154,8 @@ export default function StockChart({
   return (
     <div
       ref={containerRef}
-      className="w-full h-[320px] rounded-lg overflow-hidden border border-[#1e2738] bg-[#07090e]"
+      style={{ height }}
+      className="w-full rounded-lg overflow-hidden border border-[#1e2738] bg-[#07090e]"
     />
   );
 }

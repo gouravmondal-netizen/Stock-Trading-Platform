@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { getPool } from "@/lib/db";
 import { getSystemSettings, invalidateMarketCache } from "@/lib/market-engine";
-import type { MarketState, RegistrationState } from "@/lib/types";
+import type { DisplayChartMode, MarketState, RegistrationState } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const VALID_REG_STATES: RegistrationState[] = ["OPEN", "APPROVAL_REQUIRED", "CLOSED"];
 const VALID_MARKET_STATES: MarketState[] = ["WAITING", "ACTIVE", "PAUSED", "ENDED"];
+const VALID_DISPLAY_MODES: DisplayChartMode[] = ["AUTO_ROTATE", "AUTO_MOVER", "PINNED"];
 
 export async function PATCH(request: Request) {
   if (!(await isAdminAuthenticated(request))) {
@@ -99,6 +100,40 @@ export async function PATCH(request: Request) {
     if (body.round_auto_end !== undefined) {
       updates.push(`round_auto_end = $${idx++}`);
       values.push(Boolean(body.round_auto_end));
+    }
+
+    if (body.display_chart_mode !== undefined) {
+      if (!VALID_DISPLAY_MODES.includes(body.display_chart_mode)) {
+        return NextResponse.json({ error: "Invalid display_chart_mode." }, { status: 400 });
+      }
+      updates.push(`display_chart_mode = $${idx++}`);
+      values.push(body.display_chart_mode);
+    }
+
+    if (body.display_pinned_ticker !== undefined) {
+      const ticker =
+        body.display_pinned_ticker === null || String(body.display_pinned_ticker).trim() === ""
+          ? null
+          : String(body.display_pinned_ticker).trim().toUpperCase();
+      updates.push(`display_pinned_ticker = $${idx++}`);
+      values.push(ticker);
+    }
+
+    if (body.display_rotate_seconds !== undefined) {
+      const sec = Math.round(Number(body.display_rotate_seconds));
+      if (!Number.isFinite(sec) || sec < 3 || sec > 120) {
+        return NextResponse.json(
+          { error: "Display rotation seconds must be between 3 and 120." },
+          { status: 400 }
+        );
+      }
+      updates.push(`display_rotate_seconds = $${idx++}`);
+      values.push(sec);
+    }
+
+    if (body.display_auto_mover_spotlight !== undefined) {
+      updates.push(`display_auto_mover_spotlight = $${idx++}`);
+      values.push(Boolean(body.display_auto_mover_spotlight));
     }
 
     if (body.add_round_minutes !== undefined) {

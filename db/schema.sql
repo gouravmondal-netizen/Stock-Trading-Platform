@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS system_settings (
   crash_alert_until TIMESTAMPTZ NULL,
   round_ends_at TIMESTAMPTZ NULL,
   round_auto_end BOOLEAN NOT NULL DEFAULT TRUE,
+  display_chart_mode VARCHAR(16) NOT NULL DEFAULT 'AUTO_ROTATE'
+    CHECK (display_chart_mode IN ('AUTO_ROTATE', 'AUTO_MOVER', 'PINNED')),
+  display_pinned_ticker VARCHAR(16) NULL,
+  display_rotate_seconds INTEGER NOT NULL DEFAULT 10
+    CHECK (display_rotate_seconds >= 3 AND display_rotate_seconds <= 120),
+  display_auto_mover_spotlight BOOLEAN NOT NULL DEFAULT TRUE,
   last_tick_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

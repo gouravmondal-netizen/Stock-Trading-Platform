@@ -491,13 +491,13 @@ export default function DisplayClient({
   return (
     <div className="min-h-screen bg-[#05070b] text-slate-100 flex flex-col">
       {/* Live Scrolling News Ticker */}
-      <div className="h-9 bg-[#0a0e17] border-b border-[#1e2738] overflow-hidden flex items-center">
-        <div className="px-4 h-full bg-cyan-500/15 border-r border-[#1e2738] flex items-center gap-2 text-xs font-mono font-bold text-cyan-400 shrink-0 z-10">
-          <Zap className="w-4 h-4" />
+      <div className="h-14 bg-[#0a0e17] border-b border-[#1e2738] overflow-hidden flex items-center">
+        <div className="px-5 h-full bg-cyan-500/15 border-r border-[#1e2738] flex items-center gap-2.5 text-sm font-mono font-bold tracking-wider text-cyan-400 shrink-0 z-10">
+          <Zap className="w-5 h-5" />
           FLASH WIRE
         </div>
         <div className="flex-1 overflow-hidden whitespace-nowrap">
-          <div className="inline-flex animate-marquee gap-12 text-xs sm:text-sm font-mono text-slate-300 pl-4">
+          <div className="inline-flex animate-marquee gap-14 text-base sm:text-lg font-mono text-slate-300 pl-5">
             {news.length === 0 ? (
               <span className="text-slate-500">
                 MARKET RUSH LIVE EXCHANGE BOARD • AWAITING BREAKING NEWS FROM ADMIN DESK

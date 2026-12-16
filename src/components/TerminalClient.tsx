@@ -566,13 +566,13 @@ export default function TerminalClient({
       )}
 
       {/* Live Scrolling News Ticker */}
-      <div className="h-8 bg-[#0a0e17] border-b border-[#1e2738] overflow-hidden flex items-center">
-        <div className="px-3 h-full bg-cyan-500/15 border-r border-[#1e2738] flex items-center gap-1.5 text-[11px] font-mono font-bold text-cyan-400 shrink-0 z-10">
-          <Zap className="w-3.5 h-3.5" />
+      <div className="h-12 bg-[#0a0e17] border-b border-[#1e2738] overflow-hidden flex items-center">
+        <div className="px-4 h-full bg-cyan-500/15 border-r border-[#1e2738] flex items-center gap-2 text-xs font-mono font-bold tracking-wider text-cyan-400 shrink-0 z-10">
+          <Zap className="w-4 h-4" />
           FLASH WIRE
         </div>
         <div className="flex-1 overflow-hidden whitespace-nowrap">
-          <div className="inline-flex animate-marquee gap-10 text-xs font-mono text-slate-300 pl-4">
+          <div className="inline-flex animate-marquee gap-12 text-sm font-mono text-slate-300 pl-4">
             {news.length === 0 ? (
               <span className="text-slate-500">
                 MARKET RUSH LIVE WIRE • AWAITING NEWS FLASHES FROM ADMIN DESK

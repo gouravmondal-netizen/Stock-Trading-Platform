@@ -728,7 +728,7 @@ export default function DisplayClient({
       {/* Main Giant Display Workspace */}
       <main className="max-w-[1720px] w-full mx-auto px-6 py-5 flex-1 flex flex-col gap-5">
         {/* Market Breadth & Movers Bar */}
-        <section className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] px-4 py-3">
             <div className="text-[11px] font-mono uppercase text-slate-400">
               Market Index Move
@@ -802,25 +802,6 @@ export default function DisplayClient({
             ) : (
               <div className="mt-1 text-xs text-slate-500">—</div>
             )}
-          </div>
-
-          <div className="col-span-2 lg:col-span-1 rounded-xl bg-[#0d111a] border border-[#1e2738] px-4 py-3">
-            <div className="text-[11px] font-mono uppercase text-slate-400">
-              Chart Spotlight
-            </div>
-            <div
-              className={`mt-1 text-xs font-mono font-bold truncate ${
-                spotlightTone === "boom"
-                  ? "text-emerald-300"
-                  : spotlightTone === "crash"
-                  ? "text-rose-300"
-                  : spotlightTone === "pinned"
-                  ? "text-amber-300"
-                  : "text-cyan-300"
-              }`}
-            >
-              {spotlightModeLabel}
-            </div>
           </div>
         </section>
 

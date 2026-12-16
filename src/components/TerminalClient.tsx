@@ -923,7 +923,7 @@ export default function TerminalClient({
                     )}
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {selectedStock.name} • Volatility {selectedStock.volatility_pct}%
+                    {selectedStock.name}
                   </p>
                 </div>
 

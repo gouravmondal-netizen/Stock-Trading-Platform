@@ -21,10 +21,12 @@ export interface SystemSettings {
   crash_alert_until: string | null;
   round_ends_at: string | null;
   round_auto_end: boolean;
+  display_enabled: boolean;
   display_chart_mode: DisplayChartMode;
   display_pinned_ticker: string | null;
   display_rotate_seconds: number;
   display_auto_mover_spotlight: boolean;
+  flash_wire_speed_seconds: number;
   last_tick_at: string;
   updated_at: string;
 }

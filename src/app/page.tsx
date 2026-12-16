@@ -19,6 +19,7 @@ export default async function HomePage() {
   let regState: "OPEN" | "APPROVAL_REQUIRED" | "CLOSED" = "CLOSED";
   let marketState: "WAITING" | "ACTIVE" | "PAUSED" | "ENDED" = "WAITING";
   let defaultCap = 1000000;
+  let displayEnabled = true;
   let dbReady = true;
 
   try {
@@ -26,6 +27,7 @@ export default async function HomePage() {
     regState = settings.registration_state;
     marketState = settings.market_state;
     defaultCap = settings.default_starting_capital;
+    displayEnabled = settings.display_enabled;
   } catch {
     dbReady = false;
   }
@@ -69,13 +71,15 @@ export default async function HomePage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <Link
-              href="/display"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-cyan-300 hover:text-cyan-200 bg-cyan-500/10 border border-cyan-500/30 hover:border-cyan-400 transition-colors"
-            >
-              <Monitor className="w-3.5 h-3.5" />
-              Live Market Display
-            </Link>
+            {displayEnabled && (
+              <Link
+                href="/display"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-cyan-300 hover:text-cyan-200 bg-cyan-500/10 border border-cyan-500/30 hover:border-cyan-400 transition-colors"
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                Live Market Display
+              </Link>
+            )}
             <Link
               href="/admin/login"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 border border-[#1e2738] hover:border-slate-600 transition-colors"

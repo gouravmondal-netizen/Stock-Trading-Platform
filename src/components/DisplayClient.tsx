@@ -488,6 +488,54 @@ export default function DisplayClient({
     ? featuredStock.current_price - featuredStock.initial_price
     : 0;
 
+  if (!settings.display_enabled) {
+    return (
+      <div className="min-h-screen bg-[#05070b] text-slate-200 flex flex-col">
+        <header className="border-b border-[#1e2738] bg-[#0b0f18] px-6 py-4">
+          <div className="max-w-[1720px] mx-auto flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-slate-800 border border-[#1e2738] flex items-center justify-center text-slate-400">
+                <Monitor className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="font-mono font-bold text-base sm:text-lg tracking-wider text-slate-100">
+                  MARKET RUSH • LIVE EXCHANGE DISPLAY
+                </h1>
+                <p className="text-xs text-slate-400">
+                  ASPIRE • BILLIONS • Public Market Wallboard
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#131926] border border-[#1e2738] hover:border-slate-500 text-xs font-mono text-slate-300"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Home
+            </Link>
+          </div>
+        </header>
+        <main className="flex-1 flex items-center justify-center p-6">
+          <div className="max-w-lg w-full rounded-2xl bg-[#0d111a] border border-[#1e2738] p-8 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto mb-4">
+              <PauseCircle className="w-7 h-7" />
+            </div>
+            <div className="text-xs font-mono uppercase tracking-widest text-rose-400 mb-2">
+              DISPLAY SCREEN OFFLINE
+            </div>
+            <h2 className="text-xl font-bold text-slate-100">
+              Live Market Display is Currently Turned Off
+            </h2>
+            <p className="text-sm text-slate-400 mt-2 leading-relaxed">
+              The event organizers have turned off the public display screen. If re-enabled from
+              the Admin Desk, this screen will resume automatically.
+            </p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#05070b] text-slate-100 flex flex-col">
       {/* Live Scrolling News Ticker */}
@@ -497,7 +545,15 @@ export default function DisplayClient({
           FLASH WIRE
         </div>
         <div className="flex-1 overflow-hidden whitespace-nowrap">
-          <div className="inline-flex animate-marquee gap-14 text-base sm:text-lg font-mono text-slate-300 pl-5">
+          <div
+            className="inline-flex animate-marquee gap-14 text-base sm:text-lg font-mono text-slate-300 pl-5"
+            style={{
+              animationDuration: `${Math.max(
+                5,
+                settings.flash_wire_speed_seconds || 35
+              )}s`,
+            }}
+          >
             {news.length === 0 ? (
               <span className="text-slate-500">
                 MARKET RUSH LIVE EXCHANGE BOARD • AWAITING BREAKING NEWS FROM ADMIN DESK
@@ -595,7 +651,7 @@ export default function DisplayClient({
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                ASPIRE • BILLIONS • Public Market Wallboard (No Portfolio Standings Shown)
+                ASPIRE • BILLIONS • Public Market Wallboard
               </p>
             </div>
           </div>

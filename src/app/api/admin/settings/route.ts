@@ -136,6 +136,23 @@ export async function PATCH(request: Request) {
       values.push(Boolean(body.display_auto_mover_spotlight));
     }
 
+    if (body.display_enabled !== undefined) {
+      updates.push(`display_enabled = $${idx++}`);
+      values.push(Boolean(body.display_enabled));
+    }
+
+    if (body.flash_wire_speed_seconds !== undefined) {
+      const sec = Math.round(Number(body.flash_wire_speed_seconds));
+      if (!Number.isFinite(sec) || sec < 5 || sec > 120) {
+        return NextResponse.json(
+          { error: "Flash Wire scroll duration must be between 5 and 120 seconds." },
+          { status: 400 }
+        );
+      }
+      updates.push(`flash_wire_speed_seconds = $${idx++}`);
+      values.push(sec);
+    }
+
     if (body.add_round_minutes !== undefined) {
       const addMins = Number(body.add_round_minutes);
       if (!Number.isFinite(addMins) || addMins <= 0 || addMins > 1440) {

@@ -572,7 +572,15 @@ export default function TerminalClient({
           FLASH WIRE
         </div>
         <div className="flex-1 overflow-hidden whitespace-nowrap">
-          <div className="inline-flex animate-marquee gap-12 text-sm font-mono text-slate-300 pl-4">
+          <div
+            className="inline-flex animate-marquee gap-12 text-sm font-mono text-slate-300 pl-4"
+            style={{
+              animationDuration: `${Math.max(
+                5,
+                settings.flash_wire_speed_seconds || 35
+              )}s`,
+            }}
+          >
             {news.length === 0 ? (
               <span className="text-slate-500">
                 MARKET RUSH LIVE WIRE • AWAITING NEWS FLASHES FROM ADMIN DESK

@@ -172,6 +172,9 @@ export default function AdminDashboard({
   const [customRotateSec, setCustomRotateSec] = useState(
     String(initialSettings.display_rotate_seconds || 10)
   );
+  const [customFlashWireSpeed, setCustomFlashWireSpeed] = useState(
+    String(initialSettings.flash_wire_speed_seconds || 35)
+  );
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const notify = (msg: string) => {
@@ -1917,15 +1920,37 @@ export default function AdminDashboard({
                     auto-rotate all stocks, auto-spotlight booming &amp; crashing movers, or pin any ticker.
                   </p>
                 </div>
-                <a
-                  href="/display"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/40 hover:bg-cyan-500/25 text-xs font-mono font-bold text-cyan-300"
-                >
-                  <Monitor className="w-3.5 h-3.5" />
-                  Open /display Screen
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      patchSettings(
+                        { display_enabled: !settings.display_enabled },
+                        `Public display screen turned ${
+                          !settings.display_enabled ? "ON" : "OFF"
+                        }.`
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-colors ${
+                      settings.display_enabled
+                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+                        : "bg-rose-500/15 border-rose-500/40 text-rose-300 hover:bg-rose-500/25"
+                    }`}
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                    {settings.display_enabled ? "Display Screen: ON" : "Display Screen: OFF"}
+                  </button>
+                  <a
+                    href="/display"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/40 hover:bg-cyan-500/25 text-xs font-mono font-bold text-cyan-300"
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                    Open /display Screen
+                  </a>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
@@ -2054,7 +2079,7 @@ export default function AdminDashboard({
                   </select>
                 </div>
 
-                <div className="md:col-span-12 pt-1">
+                <div className="md:col-span-12 pt-1 flex flex-wrap items-center justify-between gap-4 border-t border-[#1e2738]/70 mt-1 pt-3">
                   <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
@@ -2074,6 +2099,66 @@ export default function AdminDashboard({
                       prices move sharply
                     </span>
                   </label>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-mono text-slate-400">
+                      Flash Wire Scroll (sec):
+                    </span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={120}
+                      value={customFlashWireSpeed}
+                      onChange={(e) => setCustomFlashWireSpeed(e.target.value)}
+                      title="Lower seconds = faster scroll"
+                      className="w-16 rounded-lg bg-[#07090e] border border-[#1e2738] px-2 py-1 text-xs font-mono text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        const sec = Math.round(Number(customFlashWireSpeed));
+                        if (!Number.isFinite(sec) || sec < 5 || sec > 120) {
+                          fail("Flash Wire scroll speed must be between 5 and 120 seconds.");
+                          return;
+                        }
+                        patchSettings(
+                          { flash_wire_speed_seconds: sec },
+                          `Flash Wire scroll speed set to ${sec}s.`
+                        );
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono font-bold text-xs"
+                    >
+                      Set
+                    </button>
+                    {(
+                      [
+                        { sec: 15, label: "Fast (15s)" },
+                        { sec: 35, label: "Normal (35s)" },
+                        { sec: 55, label: "Slow (55s)" },
+                      ] as const
+                    ).map((preset) => (
+                      <button
+                        key={preset.sec}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setCustomFlashWireSpeed(String(preset.sec));
+                          patchSettings(
+                            { flash_wire_speed_seconds: preset.sec },
+                            `Flash Wire scroll speed set to ${preset.label}.`
+                          );
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-mono border ${
+                          settings.flash_wire_speed_seconds === preset.sec
+                            ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/40"
+                            : "bg-[#07090e] text-slate-400 border-[#1e2738]"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>

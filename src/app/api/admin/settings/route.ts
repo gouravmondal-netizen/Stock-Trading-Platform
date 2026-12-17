@@ -141,6 +141,11 @@ export async function PATCH(request: Request) {
       values.push(Boolean(body.display_enabled));
     }
 
+    if (body.terminal_enabled !== undefined) {
+      updates.push(`terminal_enabled = $${idx++}`);
+      values.push(Boolean(body.terminal_enabled));
+    }
+
     if (body.flash_wire_speed_seconds !== undefined) {
       const sec = Math.round(Number(body.flash_wire_speed_seconds));
       if (!Number.isFinite(sec) || sec < 5 || sec > 120) {

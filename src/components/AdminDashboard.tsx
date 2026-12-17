@@ -1408,9 +1408,33 @@ export default function AdminDashboard({
           <>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="rounded-xl bg-[#0d111a] border border-[#1e2738] p-5">
-                <h2 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-3">
-                  Global Market Lifecycle State
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h2 className="text-xs font-mono uppercase tracking-wider text-slate-400">
+                    Global Market Lifecycle State
+                  </h2>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      patchSettings(
+                        { terminal_enabled: !settings.terminal_enabled },
+                        `Participant trading screen turned ${
+                          !settings.terminal_enabled ? "ON" : "OFF"
+                        }.`
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-colors ${
+                      settings.terminal_enabled
+                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+                        : "bg-rose-500/15 border-rose-500/40 text-rose-300 hover:bg-rose-500/25"
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    {settings.terminal_enabled
+                      ? "Participant Screen: ON"
+                      : "Participant Screen: OFF"}
+                  </button>
+                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(["WAITING", "ACTIVE", "PAUSED", "ENDED"] as MarketState[]).map(
                     (state) => (

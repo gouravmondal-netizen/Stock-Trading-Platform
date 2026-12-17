@@ -59,6 +59,7 @@ interface SettingsRow {
   crash_alert_until: Date | null;
   round_ends_at: Date | null;
   round_auto_end: boolean;
+  terminal_enabled: boolean;
   display_enabled: boolean;
   display_chart_mode: DisplayChartMode;
   display_pinned_ticker: string | null;
@@ -89,6 +90,7 @@ function mapSettings(row: SettingsRow): SystemSettings {
       : null,
     round_ends_at: row.round_ends_at ? row.round_ends_at.toISOString() : null,
     round_auto_end: row.round_auto_end ?? true,
+    terminal_enabled: row.terminal_enabled ?? true,
     display_enabled: row.display_enabled ?? true,
     display_chart_mode: row.display_chart_mode ?? "AUTO_ROTATE",
     display_pinned_ticker: row.display_pinned_ticker ?? null,

@@ -21,6 +21,7 @@ export interface SystemSettings {
   crash_alert_until: string | null;
   round_ends_at: string | null;
   round_auto_end: boolean;
+  terminal_enabled: boolean;
   display_enabled: boolean;
   display_chart_mode: DisplayChartMode;
   display_pinned_ticker: string | null;

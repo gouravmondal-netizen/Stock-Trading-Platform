@@ -517,6 +517,63 @@ export default function TerminalClient({
     );
   };
 
+  if (!settings.terminal_enabled) {
+    return (
+      <div className="min-h-screen bg-[#07090e] text-slate-200 flex flex-col">
+        <header className="border-b border-[#1e2738] bg-[#0d111a] px-6 py-4">
+          <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-slate-800 border border-[#1e2738] flex items-center justify-center text-slate-400">
+                <TrendingUp className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="font-mono font-bold text-sm text-slate-100">
+                  {user.team_name}
+                </div>
+                <div className="text-[11px] font-mono text-slate-400">
+                  MARKET RUSH • {settings.market_state}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <a
+                href="/"
+                className="px-3 py-1.5 rounded-lg border border-[#1e2738] text-xs font-mono text-slate-300 hover:border-slate-500"
+              >
+                Home
+              </a>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#1e2738] text-xs text-slate-300 hover:text-white hover:border-slate-500"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Logout
+              </button>
+            </div>
+          </div>
+        </header>
+        <main className="flex-1 flex items-center justify-center p-6">
+          <div className="max-w-lg w-full rounded-2xl bg-[#0d111a] border border-[#1e2738] p-8 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto mb-4">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div className="text-xs font-mono uppercase tracking-widest text-rose-400 mb-2">
+              TERMINAL ACCESS PAUSED
+            </div>
+            <h1 className="text-xl font-bold text-slate-100">
+              Participant Trading Screen is Turned Off
+            </h1>
+            <p className="text-sm text-slate-400 mt-2 leading-relaxed">
+              The event Admin has turned off the participant trading screen following the round.
+              If re-enabled by the organizers, your terminal will resume automatically.
+            </p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#07090e] text-slate-200 flex flex-col">
       {/* Toast Notifications */}

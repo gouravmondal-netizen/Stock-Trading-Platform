@@ -45,19 +45,26 @@ export async function POST(request: Request) {
       // 1. Check market state inside transaction
       const settingsRes = await client.query<{
         market_state: MarketState;
+        terminal_enabled: boolean;
         buy_enabled: boolean;
         sell_enabled: boolean;
         short_selling_enabled: boolean;
         round_ends_at: Date | null;
         round_auto_end: boolean;
       }>(
-        `SELECT market_state, buy_enabled, sell_enabled, short_selling_enabled, round_ends_at, round_auto_end
+        `SELECT market_state, terminal_enabled, buy_enabled, sell_enabled, short_selling_enabled, round_ends_at, round_auto_end
          FROM system_settings WHERE id = 1 FOR SHARE`
       );
       if (settingsRes.rows.length === 0) {
         throw new TradeValidationError("Market settings unavailable.", 500);
       }
       const settings = settingsRes.rows[0];
+      if (!settings.terminal_enabled) {
+        throw new TradeValidationError(
+          "Participant trading terminals are currently turned off by the Admin.",
+          403
+        );
+      }
       const roundExpired =
         settings.market_state === "ACTIVE" &&
         settings.round_auto_end &&

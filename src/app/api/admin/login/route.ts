@@ -4,11 +4,24 @@ import {
   signAdminToken,
   verifyAdminCredentials,
 } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`admin-login:${ip}`, 12, 10 * 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many admin login attempts. Please try again shortly." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSec) },
+        }
+      );
+    }
+
     const body = await request.json();
     const username = String(body.username ?? "").trim();
     const password = String(body.password ?? "");

@@ -5,11 +5,13 @@ import { getAdminTeamsWithStandings } from "@/lib/admin-queries";
 export const dynamic = "force-dynamic";
 
 function escapeCsv(val: string | number): string {
-  const str = String(val);
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
-    return `"${str.replace(/"/g, '""')}"`;
+  const raw = String(val);
+  const safe =
+    typeof val === "string" && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (safe.includes(",") || safe.includes('"') || safe.includes("\n") || safe.includes("\r")) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return str;
+  return safe;
 }
 
 export async function GET(request: Request) {

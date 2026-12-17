@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getPool } from "@/lib/db";
 import { signUserToken, USER_COOKIE_NAME } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import type { UserStatus } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,22 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Email/Username and password are required." },
         { status: 400 }
+      );
+    }
+
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(
+      `user-login:${ip}:${username.toLowerCase()}`,
+      12,
+      5 * 60_000
+    );
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many login attempts for this account. Please wait a few minutes." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSec) },
+        }
       );
     }
 

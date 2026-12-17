@@ -9,13 +9,13 @@ export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   const adminSecret = process.env.ADMIN_SECRET_KEY;
 
-  if (cronSecret || adminSecret) {
+  if (process.env.NODE_ENV === "production") {
     const bearer = authHeader?.startsWith("Bearer ")
       ? authHeader.slice(7).trim()
       : "";
     const validCron = Boolean(cronSecret && bearer && timingSafeCompare(bearer, cronSecret));
     const validAdmin = Boolean(adminSecret && bearer && timingSafeCompare(bearer, adminSecret));
-    if (!validCron && !validAdmin && process.env.NODE_ENV === "production") {
+    if (!validCron && !validAdmin) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
   }

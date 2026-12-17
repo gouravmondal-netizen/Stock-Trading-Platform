@@ -7,6 +7,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
   Lock,
   TrendingUp,
   UserPlus,
@@ -32,6 +34,7 @@ export default function RegisterPage() {
   const [college, setCollege] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -324,19 +327,66 @@ export default function RegisterPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Password
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={5}
-                    maxLength={12}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="5–12 characters"
-                    className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-                  />
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-medium text-slate-300">
+                      Password
+                    </label>
+                    <span
+                      className={`text-[10px] font-mono tabular-nums ${
+                        password.length >= 5 && password.length <= 12
+                          ? "text-emerald-400"
+                          : password.length > 0
+                          ? "text-amber-400"
+                          : "text-slate-500"
+                      }`}
+                    >
+                      {password.length}/12
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={5}
+                      maxLength={12}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="5–12 characters"
+                      className="w-full rounded-lg bg-[#07090e] border border-[#1e2738] pl-3.5 pr-9 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-[#07090e] border border-[#1e2738] px-3.5 py-2.5 text-[11px] text-slate-400 space-y-1">
+                <div className="font-mono font-semibold uppercase tracking-wider text-[10px] text-slate-300">
+                  Password Requirements
+                </div>
+                <div
+                  className={`flex items-center gap-1.5 ${
+                    password.length >= 5 && password.length <= 12
+                      ? "text-emerald-400"
+                      : "text-slate-400"
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Must be between 5 and 12 characters long</span>
+                </div>
+                <div>
+                  Letters, numbers, and special characters are allowed. Use a unique event
+                  password (do not reuse personal bank/email passwords).
                 </div>
               </div>
 
